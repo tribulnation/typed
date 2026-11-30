@@ -1,6 +1,7 @@
 """The KuCoin response envelope and its mapping onto `typed_core` exceptions.
 
-Every REST response is wrapped `{code, data, msg}`. `code == "200000"` means success, even
+Every REST response is wrapped `{code, data, msg}`, and so is every trade-over-WebSocket
+reply (`core/transport/trade_ws.py`), which raises through the same `raise_code`. `code == "200000"` means success, even
 though the HTTP status stays 200 on API errors. `code` is a string, not an int — unlike, say,
 bybit's `retCode`.
 
@@ -58,6 +59,24 @@ def rate_limit(headers: Mapping[str, str]) -> RateLimit:
   return info
 
 
+def frame_rate_limit(quota: Any) -> RateLimit:
+  """Read a trade-over-WebSocket reply's `userRateLimit`/`rateLimit` object, the twin of the
+  REST headers; malformed fields are left out.
+
+  Args:
+    quota: The frame's `{limit, remaining, reset}` object, or anything else when absent.
+  """
+  info = RateLimit()
+  if isinstance(quota, Mapping):
+    if (limit := whole(str(quota.get('limit')))) is not None:
+      info['limit'] = limit
+    if (remaining := whole(str(quota.get('remaining')))) is not None:
+      info['remaining'] = remaining
+    if (reset := whole(str(quota.get('reset')))) is not None:
+      info['reset'] = timedelta(milliseconds=reset)
+  return info
+
+
 def whole(value: str | None) -> int | None:
   """A header's non-negative integer value, or `None` when absent or malformed."""
   if value is not None and value.strip().isdigit():
@@ -65,21 +84,39 @@ def whole(value: str | None) -> int | None:
 
 
 AUTH_CODES = frozenset(
-  {'400001', '400002', '400003', '400004', '400005', '400006', '400007', '411100'}
+  {
+    '400001',
+    '400002',
+    '400003',
+    '400004',
+    '400005',
+    '400006',
+    '400007',
+    '400011',
+    '400012',
+    '411100',
+  }
 )
 """Codes that mean the key, timestamp, signature, passphrase, IP or account itself was
 rejected — from KuCoin's own published error descriptions (cross-checked against ccxt's
-`kucoin.py` exceptions table, which classifies each of these as an authentication error)."""
+`kucoin.py` exceptions table, which classifies each of these as an authentication error).
+`400011`/`400012` are the trade WebSocket's session-signature failures (wrong, or late)."""
 
-RATE_LIMIT_CODES = frozenset({'429000'})
-"""Codes that mean the request was throttled."""
+RATE_LIMIT_CODES = frozenset({'429000', '429001', '429002'})
+"""Codes that mean the request was throttled: the account's quota (`429000`), KuCoin's
+system-wide limit (`429001`) and the trade WebSocket's per-connection limit (`429002`)."""
 
 BAD_REQUEST_CODES = frozenset({'400100', '400200', '415000'})
 """Codes that mean the request itself was malformed."""
 
 
 def raise_code(
-  code: str, msg: str, payload: Any, *, headers: Mapping[str, str] | None = None
+  code: str,
+  msg: str,
+  payload: Any,
+  *,
+  headers: Mapping[str, str] | None = None,
+  limits: RateLimit | None = None,
 ):
   """Raise the `typed_core` exception matching a non-success `code`.
 
@@ -88,6 +125,7 @@ def raise_code(
     msg: The venue's own error message.
     payload: The full envelope, attached to the exception for debugging.
     headers: The response headers; a `RateLimited` carries their `RateLimit` last.
+    limits: The quota a WebSocket reply carried, used instead of `headers` when given.
 
   Raises:
     AuthError: Credential, signature, timestamp or account rejection.
@@ -99,7 +137,8 @@ def raise_code(
   if code in AUTH_CODES:
     raise AuthError(code, msg, payload)
   if code in RATE_LIMIT_CODES:
-    raise RateLimited(code, msg, payload, rate_limit(headers or {}))
+    info = limits if limits is not None else rate_limit(headers or {})
+    raise RateLimited(code, msg, payload, info)
   if code in BAD_REQUEST_CODES:
     raise BadRequest(code, msg, payload)
   raise ApiError(code, msg, payload)

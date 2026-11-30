@@ -5,7 +5,9 @@ from .futures_public import FuturesPublic
 from .margin_private import MarginPrivate
 from .spot_margin_private import SpotMarginPrivate
 from .spot_margin_public import SpotMarginPublic
+from .trade_ws import TradeWs
 from .uta_private import UtaPrivate
+from .uta_trade import UtaTrade
 from typed_kucoin.core.base import StreamsBase
 
 
@@ -62,6 +64,15 @@ class Streams(StreamsBase):
     return SpotMarginPublic(client=self.spot_margin_stream_client)
 
   @cached_property
+  def trade_ws(self) -> TradeWs:
+    """Classic order entry over WebSocket (`wss://wsapi.kucoin.com/v1/private`) — spot (asynchronous and synchronous) and futures (single and batch) place and cancel on one persistent connection, sharing the REST order quota. Every reply carries the gateway receive/send timestamps in nanoseconds.
+
+    References:
+      - [Upstream docs](https://www.kucoin.com/docs-new/3470252w0)
+    """
+    return TradeWs(client=self.trade_ws_client)
+
+  @cached_property
   def uta_private(self) -> UtaPrivate:
     """Unified Trading Account private channels (WebSocket V2) — order changes and fills of every product line on one signature-authenticated connection (`wss://wsapi-push.kucoin.com`).
 
@@ -69,3 +80,12 @@ class Streams(StreamsBase):
       - [Upstream docs](https://www.kucoin.com/docs-new/websocket-api/introduction)
     """
     return UtaPrivate(client=self.uta_private_stream_client)
+
+  @cached_property
+  def uta_trade(self) -> UtaTrade:
+    """Unified Trading Account order entry over WebSocket (V2) — place, cancel and amend orders on one persistent, signature-authenticated connection (`wss://wsapi.kucoin.com/v2/private`), sharing the REST order quota. Every reply carries the gateway receive/send timestamps in nanoseconds.
+
+    References:
+      - [Upstream docs](https://www.kucoin.com/docs-new/websocket-api/introduction)
+    """
+    return UtaTrade(client=self.uta_trade_ws_client)

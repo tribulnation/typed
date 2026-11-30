@@ -85,3 +85,40 @@ async with KuCoin.new() as client:
 `spot.stop_orders` and `spot.oco_orders` expose the same add/get/cancel shape for
 stop-loss and one-cancels-the-other orders. `margin.orders_hf` and `futures.orders`
 expose the equivalent surface for Margin and Futures.
+
+## Place and Cancel Over WebSocket
+
+KuCoin also takes orders over one persistent WebSocket (`wss://wsapi.kucoin.com`), which
+skips the per-request HTTP round trip. It shares the REST order quota. Unified Trading
+Accounts use `streams.uta_trade`; Classic accounts use `streams.trade_ws`. The connection
+opens and logs in on the first call, and later calls reuse it, including concurrent ones.
+
+```python
+from decimal import Decimal
+from typed_kucoin import KuCoin
+
+async with KuCoin.new() as client:
+  trade = client.streams.uta_trade
+  reply = await trade.order({
+    'tradeType': 'FUTURES',
+    'symbol': 'XBTUSDTM',
+    'side': 'BUY',
+    'orderType': 'LIMIT',
+    'size': Decimal('1'),
+    'sizeUnit': 'UNIT',
+    'price': Decimal('63310'),
+    'postOnly': True,
+  })
+  order_id = reply['data']['orderId']
+  print(order_id, reply['outTime'] - reply['inTime'])  # time inside KuCoin's gateway
+
+  await trade.amend(symbol='XBTUSDTM', order_id=order_id, new_price=Decimal('63300'))
+  await trade.cancel('FUTURES', symbol='XBTUSDTM', order_id=order_id)
+```
+
+Each call returns the whole reply frame: `data` holds what the REST endpoint would return,
+`inTime`/`outTime` are when KuCoin's gateway received the request and answered (nanosecond
+precision), and `userRateLimit` is the quota left. A rejected request raises the same
+exceptions, with the same KuCoin codes, as REST. If the connection drops or no reply
+arrives in time after a request was sent, the call raises `NetworkError` and the order's
+state is unknown: check it with REST or the order channel before retrying.
