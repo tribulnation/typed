@@ -8,10 +8,10 @@ Async, typed and validated Python clients for crypto exchanges and on-chain data
 
 ## Why
 
-- Request parameters and responses are `TypedDict`s, so your editor and type checker know the shape of every call.
-- Responses are validated and parsed at runtime by default: prices the venue sends as strings arrive as `Decimal`. Pass `validate=False` to get the raw JSON values instead.
-- Async throughout: HTTP calls and WebSocket streams.
-- Each exchange client covers the venue's documented endpoints, trading and account ones included. The code is generated from a spec of each venue's API.
+- **🎯 Precise types.** Request parameters and responses are `TypedDict`s, so your editor and type checker know the shape of every call.
+- **✅ Runtime validation.** Responses are validated and parsed at runtime by default: prices the venue sends as strings arrive as `Decimal`. Pass `validate=False` to get the raw JSON values instead.
+- **⚡ Async first.** HTTP calls and WebSocket streams.
+- **📚 Full surface.** Each exchange client covers the venue's documented endpoints, trading and account ones included. The code is generated from a spec of each venue's API.
 
 ## Install
 
