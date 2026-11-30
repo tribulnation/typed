@@ -19,10 +19,10 @@ class CoinNetwork(TypedDict):
   """Whether deposit is enabled on this network."""
   withdrawEnable: bool
   """Whether withdrawal is enabled on this network."""
-  depositDesc: str
-  """Reason deposit is disabled on this network. Present only when `depositEnable` is false."""
-  withdrawDesc: str
-  """Reason withdrawal is disabled on this network. Present only when `withdrawEnable` is false."""
+  depositDesc: NotRequired[str]
+  """Reason deposit is disabled on this network. Binance documents it as shown only when `depositEnable` is false; in practice it is usually sent as `""` when enabled, but some networks omit it (seen live 2026-11-30 on `GENSYN`)."""
+  withdrawDesc: NotRequired[str]
+  """Reason withdrawal is disabled on this network. Binance documents it as shown only when `withdrawEnable` is false; in practice it is usually sent as `""` when enabled, but some networks omit it (seen live 2026-11-30 on `GENSYN`)."""
   specialTips: str
   """Special tips shown to the caller for deposits/withdrawals on this network, e.g. when both a memo and an address are required."""
   specialWithdrawTips: str
