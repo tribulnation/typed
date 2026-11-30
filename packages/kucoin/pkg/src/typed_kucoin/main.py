@@ -114,6 +114,8 @@ class KuCoin(KuCoinBase):
       self.spot_margin_stream_client,
       futures_stream_client=self.futures_stream_client,
       uta_private_stream_client=self.uta_private_stream_client,
+      trade_ws_client=self.trade_ws_client,
+      uta_trade_ws_client=self.uta_trade_ws_client,
     )
 
   @cached_property
