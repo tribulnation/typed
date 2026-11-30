@@ -56,6 +56,8 @@ async with KuCoin.new(public=True) as client:
   Spot/Margin public and private WebSocket feeds. `uta` and `streams.uta_private` cover
   Unified Trading Account trading: account mode, unified margin, orders for every product
   line, fills, positions and the private order and execution channels.
+  `streams.uta_trade` and `streams.trade_ws` place, cancel and amend orders over KuCoin's
+  order-entry WebSocket, with the gateway's nanosecond receive/send times on every reply.
 
 ## Installation
 

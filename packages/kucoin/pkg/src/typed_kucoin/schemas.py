@@ -1671,6 +1671,17 @@ class TradeWsCancelOrderArgs(TypedDict):
   """Client-provided id of the order to cancel. Choose exactly one of `orderId`/`clientOid`; per the venue's docs, if both are given only `clientOid` takes effect."""
 
 
+class TradeWsRateLimit(TypedDict):
+  """The account's order quota after this request, the WebSocket twin of the REST `gw-ratelimit-*` headers. WebSocket and REST orders share one quota."""
+
+  limit: int
+  """The pool's quota for the current window."""
+  remaining: int
+  """What is left of the quota."""
+  reset: int
+  """Milliseconds until the quota resets."""
+
+
 class UtaAddOrderLimit(TypedDict):
   """Request to place a limit order on a Unified Trading Account, for spot, cross margin or futures."""
 
@@ -1731,6 +1742,19 @@ class UtaAddOrderMarket(TypedDict):
   """Self-trade prevention; futures do not support `DC`."""
   tags: NotRequired[str]
   """Order tag, at most 20 characters."""
+
+
+class UtaCancelOrderResult(TypedDict):
+  """An accepted UTA cancellation: its product line, ids and when the risk engine received it."""
+
+  tradeType: Literal['SPOT', 'FUTURES', 'MARGIN']
+  """Product line."""
+  orderId: NotRequired[str]
+  """System order id."""
+  clientOid: NotRequired[str | None]
+  """Client order id, when known."""
+  ts: NotRequired[TimestampNanos]
+  """When the request was processed."""
 
 
 class UtaExecutionEvent(TypedDict):
@@ -1927,6 +1951,19 @@ class UtaOrderEvent(TypedDict):
   """Order creation time."""
   U: TimestampNanos
   """Update time."""
+
+
+class UtaPlaceOrderResult(TypedDict):
+  """An accepted UTA order: its product line, ids and when the risk engine received it."""
+
+  tradeType: Literal['SPOT', 'FUTURES', 'MARGIN']
+  """Product line."""
+  orderId: str
+  """System order id."""
+  clientOid: NotRequired[str | None]
+  """Client order id, when sent."""
+  ts: NotRequired[TimestampNanos]
+  """When the request was processed."""
 
 
 class UtaPosition(TypedDict):

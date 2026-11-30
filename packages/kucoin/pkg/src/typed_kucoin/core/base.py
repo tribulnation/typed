@@ -5,12 +5,13 @@ holding each heterogeneous child's already-built transport, wrapped by the gener
 `KuCoin` composes eleven REST products (the Classic ten plus `uta`, the Unified Trading
 Account API on `api.kucoin.com`), sharing exactly three physical HTTP connections
 (one per base URL -- `api.kucoin.com`, `api-futures.kucoin.com`,
-`api-broker.kucoin.com`), and one WebSocket surface (`streams`), sharing exactly three
-physical connections (Classic Spot/Margin, Classic Futures, UTA private) -- so its own resolved `core`
+`api-broker.kucoin.com`), and one WebSocket surface (`streams`), sharing exactly five
+physical connections (Classic Spot/Margin, Classic Futures, UTA private, and the two
+order-entry connections, Classic and UTA) -- so its own resolved `core`
 (`KuCoinBase`) is a *Base* holding one field per physical transport, built once in
 `.new()`, never a single shared transport every child forwards unchanged (design §5c).
 
-`streams` itself further composes six leaf-bearing groupings that share one of the three
+`streams` itself further composes eight leaf-bearing groupings that share one of the five
 sockets `KuCoinBase` already built -- `StreamsBase` is design §5a's own "extra
 caller-supplied value" forwarding mechanism, layered on top of §5c's explicit `children`
 mapping (the two mechanisms "answer independent questions" and compose without
@@ -30,19 +31,23 @@ from .transport.http import (
   FUTURES_API_URL,
   HttpRpcClient,
 )
+from .transport.trade_ws import TradeSocketClient
 from .transport.uta_ws import UtaStreamClient
 from .transport.ws import SocketStreamClient
 
 
 @dataclass(kw_only=True, frozen=True)
 class StreamsBase:
-  """The three physical WebSocket connections `Streams` composes: Classic Spot/Margin
-  (also serving Margin's own private channels), Classic Futures, and the Unified Trading
-  Account's private connection -- see `KuCoinBase.new`, which builds all three."""
+  """The five physical WebSocket connections `Streams` composes: Classic Spot/Margin
+  (also serving Margin's own private channels), Classic Futures, the Unified Trading
+  Account's private connection, and order entry for Classic and UTA accounts -- see
+  `KuCoinBase.new`, which builds all five."""
 
   spot_margin_stream_client: SocketStreamClient
   futures_stream_client: SocketStreamClient
   uta_private_stream_client: UtaStreamClient
+  trade_ws_client: TradeSocketClient
+  uta_trade_ws_client: TradeSocketClient
 
   @classmethod
   def new(
@@ -51,18 +56,24 @@ class StreamsBase:
     *,
     futures_stream_client: SocketStreamClient,
     uta_private_stream_client: UtaStreamClient,
+    trade_ws_client: TradeSocketClient,
+    uta_trade_ws_client: TradeSocketClient,
   ) -> Self:
-    """Build from the three already-built connections `KuCoinBase.new` constructs.
+    """Build from the five already-built connections `KuCoinBase.new` constructs.
 
     Args:
       client: The Spot/Margin connection -- forwarded as `spot_margin_stream_client`.
       futures_stream_client: The Futures connection.
       uta_private_stream_client: The UTA private connection.
+      trade_ws_client: The Classic order-entry connection (`/v1/private`).
+      uta_trade_ws_client: The UTA order-entry connection (`/v2/private`).
     """
     return cls(
       spot_margin_stream_client=client,
       futures_stream_client=futures_stream_client,
       uta_private_stream_client=uta_private_stream_client,
+      trade_ws_client=trade_ws_client,
+      uta_trade_ws_client=uta_trade_ws_client,
     )
 
   async def __aenter__(self) -> Self:
@@ -71,6 +82,8 @@ class StreamsBase:
       await stack.enter_async_context(self.spot_margin_stream_client)
       await stack.enter_async_context(self.futures_stream_client)
       await stack.enter_async_context(self.uta_private_stream_client)
+      await stack.enter_async_context(self.trade_ws_client)
+      await stack.enter_async_context(self.uta_trade_ws_client)
       stack.pop_all()
     return self
 
@@ -80,16 +93,18 @@ class StreamsBase:
     stack.push_async_exit(self.spot_margin_stream_client)
     stack.push_async_exit(self.futures_stream_client)
     stack.push_async_exit(self.uta_private_stream_client)
+    stack.push_async_exit(self.trade_ws_client)
+    stack.push_async_exit(self.uta_trade_ws_client)
     await stack.__aexit__(exc_type, exc_value, traceback)
 
 
 @dataclass(kw_only=True)
 class KuCoinBase:
-  """KuCoin client root: builds and owns the six physical transports every generated
+  """KuCoin client root: builds and owns the eight physical transports every generated
   composite (`Account`, `Spot`, `Margin`, `Earn`, `VipLending`, `Affiliate`, `Convert`,
   `Futures`, `CopyTrading`, `Broker`, `Uta`, `Streams`) forwards unchanged -- three HTTP
-  clients (one per real base URL) and three WebSocket connections (Classic Spot/Margin,
-  Classic Futures, UTA private).
+  clients (one per real base URL) and five WebSocket connections (Classic Spot/Margin,
+  Classic Futures, UTA private, and order entry for Classic and UTA accounts).
   """
 
   default_client: HttpRpcClient
@@ -98,6 +113,8 @@ class KuCoinBase:
   spot_margin_stream_client: SocketStreamClient
   futures_stream_client: SocketStreamClient
   uta_private_stream_client: UtaStreamClient
+  trade_ws_client: TradeSocketClient
+  uta_trade_ws_client: TradeSocketClient
 
   @classmethod
   def new(
@@ -124,7 +141,8 @@ class KuCoinBase:
     WebSocket connections (Spot/Margin, Futures) each open with a **private** bullet
     token whenever credentials are set -- one connection then serves both public and
     private topics -- and a public one otherwise, restricting each connection to public
-    topics only.
+    topics only. The order-entry connections (`streams.trade_ws`, `streams.uta_trade`)
+    open on their first call and need credentials.
 
     Args:
       api_key: KuCoin API key; read from `KUCOIN_API_KEY` when omitted.
@@ -176,6 +194,12 @@ class KuCoinBase:
     uta_private_stream_client = UtaStreamClient.new(
       credentials=credentials, validate=validate
     )
+    trade_ws_client = TradeSocketClient.new(
+      mode='classic', credentials=credentials, validate=validate
+    )
+    uta_trade_ws_client = TradeSocketClient.new(
+      mode='uta', credentials=credentials, validate=validate
+    )
     return cls(
       default_client=default_client,
       futures_rest_client=futures_rest_client,
@@ -183,6 +207,8 @@ class KuCoinBase:
       spot_margin_stream_client=spot_margin_stream_client,
       futures_stream_client=futures_stream_client,
       uta_private_stream_client=uta_private_stream_client,
+      trade_ws_client=trade_ws_client,
+      uta_trade_ws_client=uta_trade_ws_client,
     )
 
   async def __aenter__(self) -> Self:
@@ -194,6 +220,8 @@ class KuCoinBase:
       await stack.enter_async_context(self.spot_margin_stream_client)
       await stack.enter_async_context(self.futures_stream_client)
       await stack.enter_async_context(self.uta_private_stream_client)
+      await stack.enter_async_context(self.trade_ws_client)
+      await stack.enter_async_context(self.uta_trade_ws_client)
       stack.pop_all()
     return self
 
@@ -206,4 +234,6 @@ class KuCoinBase:
     stack.push_async_exit(self.spot_margin_stream_client)
     stack.push_async_exit(self.futures_stream_client)
     stack.push_async_exit(self.uta_private_stream_client)
+    stack.push_async_exit(self.trade_ws_client)
+    stack.push_async_exit(self.uta_trade_ws_client)
     await stack.__aexit__(exc_type, exc_value, traceback)
