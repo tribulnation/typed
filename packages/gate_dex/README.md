@@ -1,4 +1,12 @@
-# Typed Gate DEX
+<p align="center">
+  <a href="https://tribulnation.com/typed/gate_dex">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://tribulnation.com/media/lockups/gate-dex-dark.svg">
+      <source media="(prefers-color-scheme: light)" srcset="https://tribulnation.com/media/lockups/gate-dex-light.svg">
+      <img alt="Typed Gate DEX" src="https://tribulnation.com/media/lockups/gate-dex-light.svg" width="520">
+    </picture>
+  </a>
+</p>
 
 <p align="center">
   <em>A fully typed, validated async client for the Gate DEX API.</em>
