@@ -14,14 +14,25 @@ and which wallet signs is decided per endpoint by the transport (see `http.py`).
 
 from typing_extensions import Any, Mapping, Sequence
 from dataclasses import dataclass, field
+from functools import lru_cache
 import os
 import time
+from weakref import WeakKeyDictionary
 
 from eth_account import Account
 from eth_account.messages import encode_typed_data
 from eth_account.signers.local import LocalAccount
+from eth_typing import Hash32
+from eth_utils.crypto import keccak
 
 from typed_core.exceptions import AuthError
+
+# `coincurve` has no wheels for every Python (none for 3.14); without it, sign through
+# `eth_account` (see `sign_digest`).
+try:
+  from coincurve import PrivateKey
+except ImportError:
+  PrivateKey = None
 
 Wallet = LocalAccount | str
 """A wallet: an `eth_account` account, or its hex private key."""
@@ -194,8 +205,60 @@ def sign_typed_data(
   return '0x' + signed.signature.hex().removeprefix('0x')
 
 
+EIP712_DOMAIN_TYPEHASH = keccak(
+  b'EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)'
+)
+MESSAGE_TYPEHASH = keccak(b'Message(string msg)')
+
+
+@lru_cache(maxsize=64)
+def message_domain_separator(chain_id: int) -> bytes:
+  """The EIP-712 domain separator of `AsterSignTransaction` v1 at `chain_id`."""
+  return keccak(
+    EIP712_DOMAIN_TYPEHASH
+    + keccak(b'AsterSignTransaction')
+    + keccak(b'1')
+    + chain_id.to_bytes(32, 'big')
+    + bytes(32)  # verifyingContract: the zero address
+  )
+
+
+def message_digest(msg: str, *, chain_id: int) -> bytes:
+  """The EIP-712 digest `sign_message` signs: `keccak(0x1901 || domain || struct)`.
+
+  Equal to what `eth_account` hashes for the same typed data, computed directly with a
+  cached domain separator instead of rebuilding and re-parsing the payload on every call.
+  """
+  struct_hash = keccak(MESSAGE_TYPEHASH + keccak(msg.encode()))
+  return keccak(b'\x19\x01' + message_domain_separator(chain_id) + struct_hash)
+
+
+SIGNING_KEYS: 'WeakKeyDictionary[LocalAccount, Any]' = WeakKeyDictionary()
+"""`coincurve` keys by account, built once and dropped together with the account."""
+
+
+def sign_digest(account: LocalAccount, digest: bytes) -> str:
+  """Sign a 32-byte digest and return the `0x`-prefixed `r || s || v` hex signature.
+
+  Byte-identical to `eth_account`'s signature over the same digest: both sign with
+  libsecp256k1 (RFC 6979 nonces, low `s`), and `v` is the recovery id plus 27. Without
+  `coincurve` it signs through `LocalAccount.unsafe_sign_hash`, which is slower but
+  still skips the typed-data encoding.
+  """
+  if PrivateKey is None:
+    return '0x' + bytes(account.unsafe_sign_hash(Hash32(digest)).signature).hex()
+  key = SIGNING_KEYS.get(account)
+  if key is None:
+    key = SIGNING_KEYS[account] = PrivateKey(bytes(account.key))
+  signature = key.sign_recoverable(digest, hasher=None)
+  return '0x' + signature[:64].hex() + format(signature[64] + 27, '02x')
+
+
 def sign_message(account: LocalAccount, msg: str, *, chain_id: int) -> str:
   """Sign `Message{msg}` under the `AsterSignTransaction` domain.
+
+  A plain local account takes the fast path (`message_digest` + `sign_digest`); anything
+  else, such as an account subclass with its own signing, goes through `eth_account`.
 
   Args:
     account: The signing wallet (agent, main wallet, or a sub-account).
@@ -203,6 +266,12 @@ def sign_message(account: LocalAccount, msg: str, *, chain_id: int) -> str:
     chain_id: The domain `chainId`: 1666/714 for ordinary calls, or the request's own
       `signatureChainId` where the endpoint sends one.
   """
+  if (
+    type(account) is LocalAccount
+    and type(chain_id) is not bool
+    and 0 <= chain_id < 1 << 256
+  ):
+    return sign_digest(account, message_digest(msg, chain_id=chain_id))
   return sign_typed_data(
     account,
     domain={
