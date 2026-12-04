@@ -8,11 +8,20 @@ transport, not attached generically by an `authed_request()`.
 
 from typing_extensions import Any, Mapping, Sequence
 from decimal import Decimal
+from weakref import WeakKeyDictionary
 
 import msgpack
 from eth_account.messages import encode_typed_data
 from eth_account.signers.local import LocalAccount
+from eth_typing import Hash32
 from eth_utils import keccak, to_hex  # type: ignore (pyright bug apparently)
+
+# `coincurve` has no wheels for every Python (none for 3.14); without it, sign through
+# `eth_account` (see `sign_digest`).
+try:
+  from coincurve import PrivateKey
+except ImportError:
+  PrivateKey = None
 
 
 def address_to_bytes(address: str) -> bytes:
@@ -100,6 +109,59 @@ def sign_inner(wallet: LocalAccount, data: Mapping[str, Any]) -> dict[str, Any]:
   return {'r': to_hex(signed['r']), 's': to_hex(signed['s']), 'v': signed['v']}
 
 
+EIP712_DOMAIN_TYPEHASH = keccak(
+  b'EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)'
+)
+AGENT_TYPEHASH = keccak(b'Agent(string source,bytes32 connectionId)')
+L1_DOMAIN_SEPARATOR = keccak(
+  EIP712_DOMAIN_TYPEHASH
+  + keccak(b'Exchange')
+  + keccak(b'1')
+  + (1337).to_bytes(32, 'big')
+  + bytes(32)  # verifyingContract: the zero address
+)
+"""Domain separator of `l1_payload`'s fixed domain (`Exchange` v1, chainId 1337)."""
+
+
+def l1_digest(hash_bytes: bytes, mainnet: bool) -> bytes:
+  """The EIP-712 digest of `l1_payload(construct_phantom_agent(hash_bytes, mainnet))`.
+
+  Computed directly, `keccak(0x1901 || domain || keccak(AGENT_TYPEHASH ||
+  keccak(source) || connectionId))`, instead of rebuilding and re-parsing the payload
+  through `eth_account` on every action.
+  """
+  source = b'a' if mainnet else b'b'
+  struct_hash = keccak(AGENT_TYPEHASH + keccak(source) + hash_bytes)
+  return keccak(b'\x19\x01' + L1_DOMAIN_SEPARATOR + struct_hash)
+
+
+SIGNING_KEYS: 'WeakKeyDictionary[LocalAccount, Any]' = WeakKeyDictionary()
+"""`coincurve` keys by account, built once and dropped together with the account."""
+
+
+def sign_digest(wallet: LocalAccount, digest: bytes) -> dict[str, Any]:
+  """Sign a 32-byte digest and return Hyperliquid's signature shape, as `sign_inner` does.
+
+  Identical to `eth_account`'s signature over the same digest: both sign with
+  libsecp256k1 (RFC 6979 nonces, low `s`). `r`/`s` are `to_hex` of the integers, without
+  leading zeros, exactly like `sign_inner`. Without `coincurve` it signs through
+  `LocalAccount.unsafe_sign_hash`, which is slower but still skips the typed-data
+  encoding.
+  """
+  if PrivateKey is None:
+    signed = wallet.unsafe_sign_hash(Hash32(digest))
+    return {'r': to_hex(signed.r), 's': to_hex(signed.s), 'v': signed.v}
+  key = SIGNING_KEYS.get(wallet)
+  if key is None:
+    key = SIGNING_KEYS[wallet] = PrivateKey(bytes(wallet.key))
+  signature = key.sign_recoverable(digest, hasher=None)
+  return {
+    'r': to_hex(int.from_bytes(signature[:32], 'big')),
+    's': to_hex(int.from_bytes(signature[32:64], 'big')),
+    'v': signature[64] + 27,
+  }
+
+
 def sign_l1_action(
   action: Mapping[str, Any],
   *,
@@ -109,8 +171,14 @@ def sign_l1_action(
   expires_after: int | None = None,
   mainnet: bool = True,
 ) -> dict[str, Any]:
-  """Sign an L1 exchange action."""
+  """Sign an L1 exchange action.
+
+  A plain local account takes the fast path (`l1_digest` + `sign_digest`); anything else,
+  such as an account subclass with its own signing, goes through `eth_account`.
+  """
   hash_bytes = action_hash(action, vault_address, nonce, expires_after)
+  if type(wallet) is LocalAccount:
+    return sign_digest(wallet, l1_digest(hash_bytes, mainnet))
   phantom_agent = construct_phantom_agent(hash_bytes, mainnet)
   data = l1_payload(phantom_agent)
   return sign_inner(wallet, data)
