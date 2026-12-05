@@ -24,8 +24,6 @@ class Request(TypedDict):
   """Decimal amount of `token` to send, as a string (e.g. `"0.01"`)."""
   fromSubAccount: str
   """Source subaccount address in hexadecimal format, or an empty string to send from the main account."""
-  signatureChainId: str
-  """Chain id used to build the EIP-712 domain for this user-signed action (e.g. `"0x66eee"` on testnet)."""
   nonce: NotRequired[int]
   """Optional action nonce. Defaults to the current timestamp."""
 
@@ -42,7 +40,6 @@ class AgentSendAsset(ExchangeCore):
     token: str,
     amount: PlainDecimal | str,
     from_sub_account: str,
-    signature_chain_id: str,
     nonce: int | None = None,
     validate: bool | None = None,
     transport: Literal['http', 'ws'] = 'http',
@@ -56,7 +53,6 @@ class AgentSendAsset(ExchangeCore):
       token: Token identifier as `tokenName:tokenId` (e.g. `"PURR:0xc4bf3f870c0e9465323c0b6ed28096c2"`). Only the collateral token can be transferred to or from a perp DEX.
       amount: Decimal amount of `token` to send, as a string (e.g. `"0.01"`).
       from_sub_account: Source subaccount address in hexadecimal format, or an empty string to send from the main account.
-      signature_chain_id: Chain id used to build the EIP-712 domain for this user-signed action (e.g. `"0x66eee"` on testnet).
       nonce: Optional action nonce. Defaults to the current timestamp.
       validate: Override this call's response validation; falls back to the client-level default when omitted.
       transport: Transport to send this call over. Defaults to 'http'.
@@ -71,7 +67,6 @@ class AgentSendAsset(ExchangeCore):
       token=token,
       amount=amount,
       fromSubAccount=from_sub_account,
-      signatureChainId=signature_chain_id,
     )
     if nonce is not None:
       request['nonce'] = nonce
@@ -79,7 +74,7 @@ class AgentSendAsset(ExchangeCore):
       request,
       method='POST',
       path='agentSendAsset',
-      meta={'scheme': 'user_signed'},
+      meta={'action_nonce': True},
       validate=validate,
       transport=transport,
       request_type=Request,
