@@ -102,7 +102,8 @@ def raise_error(status: int, error: Any, payload: Any):
 
   Args:
     status: HTTP status code.
-    error: The envelope's `error` object, if any.
+    error: The envelope's `error` object, if any. Its `code` (a number or a name such as
+      `WithdrawalInvalidAsset`) becomes the exception's `code`.
     payload: The full decoded body (or raw text), attached for debugging.
 
   Raises:
@@ -116,16 +117,16 @@ def raise_error(status: int, error: Any, payload: Any):
   message = error.get('message', '') if isinstance(error, dict) else ''
   detail = (code, message, payload) if code is not None else (status, payload)
   if status in (401, 403) or code in AUTH_CODES or code in AUTH_NAMES:
-    raise AuthError(*detail)
+    raise AuthError(*detail, code=code)
   if status == 429 or code == 'RateLimited':
-    raise RateLimited(*detail)
+    raise RateLimited(*detail, code=code)
   if status >= 500 or status == 451:
-    raise ApiError(*detail)
+    raise ApiError(*detail, code=code)
   if 400 <= status < 500:
-    raise BadRequest(*detail)
+    raise BadRequest(*detail, code=code)
   if code in SERVER_CODES or code in SERVER_NAMES:
-    raise ApiError(*detail)
-  raise BadRequest(*detail)
+    raise ApiError(*detail, code=code)
+  raise BadRequest(*detail, code=code)
 
 
 def unwrap(

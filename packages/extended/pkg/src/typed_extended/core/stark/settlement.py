@@ -142,6 +142,16 @@ class SignedOrder:
   """The signed quantum amounts."""
 
 
+@dataclass(frozen=True, kw_only=True)
+class SignedWithdrawalSettlement:
+  """A withdrawal settlement, signed."""
+
+  msg_hash: int
+  """The signed message hash."""
+  settlement: WithdrawalSettlementJson
+  """The `settlement` object."""
+
+
 def signature_json(signature: Signature) -> SignatureJson:
   """A signature as hex strings."""
   return {'r': hex(signature.r), 's': hex(signature.s)}
@@ -308,7 +318,7 @@ def sign_withdrawal(
   amount: Decimal,
   nonce: int,
   expiration: int,
-) -> WithdrawalSettlementJson:
+) -> SignedWithdrawalSettlement:
   """Sign a withdrawal from `account`'s vault to a Starknet address.
 
   Args:
@@ -331,13 +341,16 @@ def sign_withdrawal(
     expiration=expiration,
     salt=nonce,
   )
-  _, signature = account.sign(message, domain=domain)
-  return {
-    'recipient': hex(recipient),
-    'positionId': account.vault,
-    'collateralId': hex(asset_id),
-    'amount': quantums,
-    'expiration': {'seconds': expiration},
-    'salt': nonce,
-    'signature': signature_json(signature),
-  }
+  msg_hash, signature = account.sign(message, domain=domain)
+  return SignedWithdrawalSettlement(
+    msg_hash=msg_hash,
+    settlement={
+      'recipient': hex(recipient),
+      'positionId': account.vault,
+      'collateralId': hex(asset_id),
+      'amount': quantums,
+      'expiration': {'seconds': expiration},
+      'salt': nonce,
+      'signature': signature_json(signature),
+    },
+  )

@@ -77,6 +77,46 @@ async with Extended.new() as client:
 needs `recipient`; a bridge withdrawal needs `quoteId` and signs to the account's bridge
 address unless you pass `recipient`.
 
+## Sign Now, Send Later
+
+`withdraw` signs and sends in one call. To keep a record of the exact request before it
+leaves, for example so that after a restart you can check whether it went through instead
+of signing a new one, split it in two: `sign_withdraw` takes the same withdrawal and returns
+a `SignedWithdrawal` without sending anything, and `send_signed` sends that body unchanged.
+
+```python
+import dataclasses
+import json
+from decimal import Decimal
+from typed_extended import Extended, SignedWithdrawal
+
+async with Extended.new() as client:
+  signed = await client.funds.sign_withdraw(
+    {
+      'chainId': 'STRK',
+      'amount': Decimal('25'),
+      'asset': 'USD',
+      'recipient': '0x0123...',
+    }
+  )
+  stored = json.dumps(dataclasses.asdict(signed))  # persist this first
+  print(signed.nonce, signed.msg_hash, signed.expiration)
+
+  # later, possibly after a restart
+  withdrawal_id = await client.funds.send_signed(SignedWithdrawal(**json.loads(stored)))
+```
+
+Signing reads the asset and, when needed, the account (both cached), but sends no
+withdrawal. The stored object holds no API key: `send_signed` adds it, so a client with only
+the API key can send it. It can only be sent on the network it was signed for, and its
+signature expires after 15 days (`expiration`, epoch seconds).
+
+Extended assigns the withdrawal id only when it accepts the withdrawal, and its history
+does not show the nonce or hash. To check whether a stored withdrawal went through, look in
+`client.account.asset_operations(type=['WITHDRAWAL'])` for one from `signed.account_id`
+with the same amount and chain, after it was signed. Sending the same `SignedWithdrawal`
+again repeats the same signed settlement; it never creates a different withdrawal.
+
 ## Deposit, Withdrawal And Transfer History
 
 ```python

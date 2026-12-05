@@ -15,9 +15,10 @@ from typing_extensions import Any, Literal, NotRequired, Protocol, TypedDict
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
+import json
 
 from .exc import BadRequest
-from .networks import NetworkProfile
+from .networks import Network, NetworkProfile
 from .stark.settlement import (
   TRANSFER_EXPIRATION,
   WITHDRAWAL_EXPIRATION,
@@ -244,6 +245,44 @@ async def prepare_transfer(
   return body
 
 
+@dataclass(frozen=True, kw_only=True)
+class SignedWithdrawal:
+  """A withdrawal signed with the account's Stark key, ready to send as is
+  (`POST /user/withdrawal`).
+
+  Every field is plain JSON, so it can be stored and rebuilt with
+  `SignedWithdrawal(**json.loads(json.dumps(dataclasses.asdict(signed))))`. It holds no
+  secret: the API key is added only when it is sent.
+
+  Extended has no lookup by an id known before sending: the withdrawal id it returns is
+  assigned on acceptance, and its withdrawal history does not show the nonce or hash. To
+  find out whether a stored withdrawal went through, look for a `WITHDRAWAL` in
+  `client.account.asset_operations` from `account_id`, with the same amount and chain,
+  after it was signed. Sending the same object again repeats the same signed settlement
+  (same `nonce` and `msg_hash`); it never signs a second, different withdrawal.
+  """
+
+  network: Network
+  """The deployment it was signed for; it can only be sent there."""
+  body: str
+  """The exact JSON body sent, `settlement` included."""
+  account_id: int
+  """The withdrawing account (the body's `accountId`)."""
+  nonce: int
+  """The settlement nonce (`settlement.salt`), random in `[1, 2^31]`."""
+  expiration: int
+  """When the signature expires, epoch seconds (`settlement.expiration.seconds`)."""
+  msg_hash: str
+  """The signed Stark message hash, hex: the withdrawal's identity on Starknet."""
+  quote_id: str | None
+  """The committed bridge quote it uses (`quoteId`), for an EVM withdrawal."""
+
+
+def dump_body(body: dict[str, Any]) -> str:
+  """A request body as the compact JSON string sent on the wire."""
+  return json.dumps(body, separators=(',', ':'), ensure_ascii=False, allow_nan=False)
+
+
 async def prepare_withdrawal(
   body: dict[str, Any],
   *,
@@ -251,7 +290,7 @@ async def prepare_withdrawal(
   network: NetworkProfile,
   context: SigningContext,
   now: datetime | None = None,
-) -> dict[str, Any]:
+) -> SignedWithdrawal:
   """Sign a withdrawal body (`POST /user/withdrawal`: `amount`, `asset`, `chainId`, ...).
 
   The recipient is the body's own `recipient` (a Starknet address, removed before
@@ -288,22 +327,33 @@ async def prepare_withdrawal(
       'A Starknet (STRK) withdrawal needs an explicit `recipient` address'
     )
   asset = await context.asset_settlement(asset_name)
-  body['settlement'] = sign_withdrawal(
+  nonce = new_nonce()
+  expiration = expiration_from_now(WITHDRAWAL_EXPIRATION, now)
+  signed = sign_withdrawal(
     account=account,
     domain=network.domain,
     recipient=recipient,
     asset_id=asset.stark_id,
     resolution=asset.resolution,
     amount=amount,
-    nonce=new_nonce(),
-    expiration=expiration_from_now(WITHDRAWAL_EXPIRATION, now),
+    nonce=nonce,
+    expiration=expiration,
   )
-  return body
+  body['settlement'] = signed.settlement
+  return SignedWithdrawal(
+    network=network.name,
+    body=dump_body(body),
+    account_id=int(body['accountId']),
+    nonce=nonce,
+    expiration=expiration,
+    msg_hash=hex(signed.msg_hash),
+    quote_id=body.get('quoteId'),
+  )
 
 
 PREPARERS = {
   'order': prepare_order,
   'transfer': prepare_transfer,
-  'withdrawal': prepare_withdrawal,
 }
-"""The body completer for each signed call kind."""
+"""The body completer for each signed call kind sent in one step; a withdrawal is signed
+(`prepare_withdrawal`) and sent as two."""

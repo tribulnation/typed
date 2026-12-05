@@ -16,13 +16,23 @@ from ..endpoint.wire import query_values
 from ..envelope import EnvelopeMode, NotFound, unwrap
 from ..exc import AuthError, BadRequest
 from ..networks import NetworkProfile
-from ..signing import PREPARERS, AssetSettlement, FeeRates, MarketSettlement, SubAccount
+from ..signing import (
+  PREPARERS,
+  AssetSettlement,
+  FeeRates,
+  MarketSettlement,
+  SignedWithdrawal,
+  SubAccount,
+  prepare_withdrawal,
+)
 from ..stark.settlement import L2Config, StarkAccount
 
 T = TypeVar('T')
 
 DEFAULT_USER_AGENT = 'typed-extended'
 """`User-Agent` sent by default: the venue rejects requests without one (`403`)."""
+WITHDRAWAL_PATH = '/user/withdrawal'
+"""Where a signed withdrawal is posted."""
 
 
 class L2ConfigWire(TypedDict):
@@ -203,6 +213,9 @@ class HttpRpcClient(RpcClient):
       AuthError: The call needs credentials this client does not have, or the venue
         rejected them.
     """
+    if sign == 'withdrawal':
+      signed = await self.sign_withdrawal(json or {})
+      return await self.send_withdrawal(signed, validator=validator, validate=validate)
     headers = self.headers(auth=auth or sign is not None)
     body = dict(json) if json is not None else None
     if sign is not None:
@@ -224,6 +237,54 @@ class HttpRpcClient(RpcClient):
       envelope=envelope,
       not_found=not_found,
     )
+
+  async def sign_withdrawal(self, body: Mapping[str, Any]) -> SignedWithdrawal:
+    """Complete and sign a withdrawal body without sending it. Reads the account
+    (`GET /user/account/info`) and the asset (`GET /info/assets`), cached.
+
+    Args:
+      body: The withdrawal's JSON body fields, before its settlement is attached.
+
+    Raises:
+      AuthError: The client has no Stark account.
+      BadRequest: The body is incomplete, or has no recipient.
+    """
+    return await prepare_withdrawal(
+      dict(body), account=self.require_stark(), network=self.network, context=self
+    )
+
+  async def send_withdrawal(
+    self,
+    signed: SignedWithdrawal,
+    *,
+    validator: validator[T] | None = None,
+    validate: bool | None = None,
+  ) -> T:
+    """Post a signed withdrawal's body unchanged, with the API key, then unwrap the
+    envelope and validate.
+
+    Args:
+      signed: The signed withdrawal.
+      validator: Response validator.
+      validate: Per-call override of response validation.
+
+    Raises:
+      AuthError: The client has no API key, or the venue rejected it.
+      BadRequest: `signed` was signed for another network.
+    """
+    if signed.network != self.network.name:
+      raise BadRequest(
+        f'This withdrawal was signed for {signed.network}, not {self.network.name}'
+      )
+    headers = self.headers(auth=True)
+    headers['Content-Type'] = 'application/json'
+    response = await self.http.request(
+      'POST',
+      self.network.api_url + WITHDRAWAL_PATH,
+      content=signed.body.encode(),
+      headers=headers,
+    )
+    return self.result(response, validator=validator, validate=validate)
 
   def result(
     self,
