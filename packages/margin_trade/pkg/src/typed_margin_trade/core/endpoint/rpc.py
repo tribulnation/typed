@@ -23,9 +23,14 @@ from typing_extensions import (
 )
 from dataclasses import dataclass
 from types import UnionType
+import json
 
+from typed_core.exceptions import BadRequest
 from typed_core.validation import validator
 
+from ..networks import NetworkProfile
+from ..types import TimestampMillis
+from ..withdrawal import SignedWithdrawal
 from .wire import dump_request
 
 T = TypeVar('T')
@@ -54,6 +59,9 @@ class Meta(TypedDict):
 class RpcClient(Protocol):
   """Structural interface the HTTP transport implements to back an `RpcEndpoint`."""
 
+  network: NetworkProfile
+  """Host and network code requests go to and are signed for."""
+
   async def request(
     self,
     method: Method,
@@ -75,6 +83,37 @@ class RpcClient(Protocol):
       body: JSON body (`POST`); the action itself when the call is signed.
       auth: Signature requirement.
       testnet_only: Refuse the call locally on mainnet.
+      validator: Response validator.
+      validate: Per-call override of response validation.
+    """
+    ...
+
+  def sign(self, action: dict[str, Any], *, auth: Auth) -> bytes:
+    """Sign `action` into the exact body of a signed request, sending nothing.
+
+    Args:
+      action: The action payload, `type` included.
+      auth: Signature requirement (`signed` or `master`).
+    """
+    ...
+
+  async def post(
+    self,
+    method: Method,
+    path: str,
+    *,
+    params: dict[str, Any] | None = None,
+    content: str | bytes | None = None,
+    validator: validator[T] | None = None,
+    validate: bool | None = None,
+  ) -> T:
+    """Send a ready body unchanged, unwrap the envelope and map errors, then validate.
+
+    Args:
+      method: HTTP verb.
+      path: URL path.
+      params: Query parameters (`GET`).
+      content: The JSON body.
       validator: Response validator.
       validate: Per-call override of response validation.
     """
@@ -197,7 +236,7 @@ class ActionEndpoint(RpcEndpoint):
       request_type: The endpoint's request type, used to serialize `request`.
       response_type: The endpoint's response type, used to validate the reply.
     """
-    values = {'type': path, **dump_request(request, request_type)}
+    values = self.action_body(request, path=path, request_type=request_type)
     return await self.send(
       method,
       self.route,
@@ -206,6 +245,14 @@ class ActionEndpoint(RpcEndpoint):
       validate=validate,
       response_type=response_type,
     )
+
+
+  @staticmethod
+  def action_body(
+    request: Any, *, path: str, request_type: type[Any] | UnionType | None
+  ) -> dict[str, Any]:
+    """The wire body of one call: `{"type": path, **fields}`."""
+    return {'type': path, **dump_request(request, request_type)}
 
 
 @dataclass(kw_only=True, frozen=True)
@@ -217,9 +264,106 @@ class InfoEndpoint(ActionEndpoint):
 
 @dataclass(kw_only=True, frozen=True)
 class ExchangeEndpoint(ActionEndpoint):
-  """Base class for `exchange` endpoints: signed actions over `POST /exchange`."""
+  """Base class for `exchange` endpoints: signed actions over `POST /exchange`.
+
+  Also carries the two steps of a withdrawal signed ahead of sending, `sign_withdraw` and
+  `send_signed`: the same transport steps (`sign`, then `post`) `withdraw` goes through.
+  """
 
   route: ClassVar[str] = '/exchange'
+
+  def sign_withdraw(
+    self,
+    *,
+    destination: str,
+    asset: str | None = None,
+    amount: str,
+    time: TimestampMillis | None = None,
+  ) -> SignedWithdrawal:
+    """Sign a withdrawal without sending it, to persist it before `send_signed` sends it.
+
+    Takes the arguments of `withdraw` and signs exactly what it would send. Signing needs
+    no network and sends nothing. The request time `ts` is taken now and the venue refuses
+    it after 60 s, so send it within that window.
+
+    Args:
+      destination: Destination address: a base58 Solana address for USDC; other assets are
+        validated against their custody chain's address format.
+      asset: Token symbol; `USDC` when omitted.
+      amount: Amount in raw micro-units (6 decimals) as a base-10 integer string, e.g.
+        `10000000` for 10 USDC.
+      time: Request time sent in the action; omitted when `None`, as `withdraw` does.
+
+    Returns:
+      The signed request, holding no secret: see `SignedWithdrawal` for what to reconcile on.
+
+    Raises:
+      AuthError: The client has no wallet, or its wallet is an agent (withdrawals take the
+        master key).
+
+    Examples:
+      ```python
+      signed = client.exchange.sign_withdraw(destination=wallet.address, amount='2000000')
+      store.save(dataclasses.asdict(signed))  # persist before sending
+      await client.exchange.send_signed(signed)
+      ```
+
+    References:
+      - [Trading](https://docs.margin.trade/api/trading)
+    """
+    # Built and serialized exactly as the generated `withdraw` builds its request.
+    from typed_margin_trade.exchange.withdraw import Request
+
+    request: Request = Request(destination=destination, amount=amount)
+    if asset is not None:
+      request['asset'] = asset
+    if time is not None:
+      request['time'] = time
+    body = self.client.sign(
+      self.action_body(request, path='withdraw', request_type=Request), auth='master'
+    )
+    envelope = json.loads(body)
+    return SignedWithdrawal(
+      network=envelope['n'],
+      signer=envelope['u'],
+      ts=envelope['ts'],
+      signature=envelope['s'],
+      body=body.decode(),
+    )
+
+  async def send_signed(
+    self, signed: SignedWithdrawal, *, validate: bool | None = None
+  ) -> None:
+    """Send a withdrawal signed by `sign_withdraw`, its body unchanged.
+
+    The body authenticates itself, so any client on the same network can send it, a public
+    one included. A withdrawal settles asynchronously; follow it in
+    `user.get_transfer_history`.
+
+    Args:
+      signed: The signed withdrawal, possibly rebuilt from its persisted fields.
+      validate: Override this call's response validation; falls back to the client-level
+        default when omitted.
+
+    Raises:
+      BadRequest: `signed` is for another network than this client's (refused locally,
+        sending nothing), or the venue refused the request.
+      AuthError: The venue refused the signature: `duplicate signature` for one already
+        sent, `timestamp too far from server time` for one sent more than 60 s after it
+        was signed.
+      ApiError: The venue rejected the withdrawal.
+
+    References:
+      - [Trading](https://docs.margin.trade/api/trading)
+    """
+    if signed.network != self.client.network.code:
+      raise BadRequest(
+        f'This withdrawal is signed for network {signed.network!r}, not this client\'s '
+        f'{self.client.network.code!r}.'
+      )
+    return await self.client.post(
+      'POST', self.route, content=signed.body.encode(), validate=validate
+    )
 
 
 @dataclass(kw_only=True, frozen=True)
