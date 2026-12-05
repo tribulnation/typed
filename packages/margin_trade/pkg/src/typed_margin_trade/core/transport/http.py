@@ -75,10 +75,8 @@ class HttpRpcClient(RpcClient):
   ) -> T:
     """Send one request to the network's host, unwrap the envelope, then validate.
 
-    A signed call's `body` is the action: it is signed into `{a, n, u, ts, s, v}` just before
-    sending, so `ts` is as fresh as possible (the venue allows 60 s of skew), and the
-    envelope is sent as RFC 8785 canonical JSON, so the action goes out byte-identical to
-    what was signed.
+    A signed call's `body` is the action: `sign` turns it into `{a, n, u, ts, s, v}` just
+    before `post` sends it, so `ts` is as fresh as possible (the venue allows 60 s of skew).
 
     Raises:
       AuthError: The call is signed and the client has no (suitable) wallet, or the venue
@@ -89,14 +87,60 @@ class HttpRpcClient(RpcClient):
     if testnet_only and self.network.code == 'm':
       raise BadRequest(f'{body and body.get("type")} exists on testnet only.')
     if auth != 'none':
-      envelope = sign_action(body or {}, self.signer(auth), network=self.network.code)
-      # The venue checks the signature against the action exactly as sent (a float `5.0`
-      # fails where `5` passes), so the envelope goes out canonical: byte-identical to what
-      # `s` signs, RFC 8785 being compositional.
-      signed: dict[str, Any] = dict(envelope)
-      content = rfc8785.dumps(signed)
+      content = self.sign(body or {}, auth=auth)
     else:
       content = None if body is None else json.dumps(body, separators=(',', ':'))
+    return await self.post(
+      method, path, params=params, content=content, validator=validator, validate=validate
+    )
+
+  def sign(self, action: dict[str, Any], *, auth: Auth) -> bytes:
+    """Sign `action` into the exact body of a signed request, without sending anything.
+
+    The envelope `{a, n, u, ts, s, v}` is serialized as RFC 8785 canonical JSON: the venue
+    checks the signature against the action exactly as sent (a float `5.0` fails where `5`
+    passes), and RFC 8785 being compositional, the canonical envelope carries the action
+    byte-identical to what `s` signs.
+
+    Args:
+      action: The action payload, `type` included.
+      auth: Signature requirement (`signed` or `master`).
+
+    Returns:
+      The request body, UTF-8 JSON.
+
+    Raises:
+      AuthError: The client has no wallet, or the call needs the master key and the wallet
+        is an agent.
+    """
+    envelope = sign_action(action, self.signer(auth), network=self.network.code)
+    signed: dict[str, Any] = dict(envelope)
+    return rfc8785.dumps(signed)
+
+  async def post(
+    self,
+    method: Method,
+    path: str,
+    *,
+    params: dict[str, Any] | None = None,
+    content: str | bytes | None = None,
+    validator: validator[T] | None = None,
+    validate: bool | None = None,
+  ) -> T:
+    """Send a ready body to the network's host as is, unwrap the envelope, then validate.
+
+    Args:
+      method: HTTP verb.
+      path: URL path.
+      params: Query parameters (`GET`).
+      content: The JSON body, sent unchanged.
+      validator: Response validator.
+      validate: Per-call override of response validation.
+
+    Raises:
+      AuthError: The venue refused the signature.
+      BadRequest: The venue refused the request.
+    """
     response = await self.http.request(
       method,
       self.network.api_url + path,

@@ -9,6 +9,7 @@ from .core import (
   RateLimited,
   LogicError,
   Wallet,
+  SignedWithdrawal,
 )
 from .core.auth import AgentConsent, agent_consent
 
@@ -23,6 +24,7 @@ __all__ = [
   'RateLimited',
   'LogicError',
   'Wallet',
+  'SignedWithdrawal',
   'AgentConsent',
   'agent_consent',
 ]

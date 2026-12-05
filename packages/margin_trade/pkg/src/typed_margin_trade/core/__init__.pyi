@@ -17,6 +17,7 @@ from .types import (
   timestamp_iso,
 )
 from .auth import Wallet, Credentials
+from .withdrawal import SignedWithdrawal
 from .networks import NetworkCode, NetworkProfile, MAINNET, TESTNET
 
 __all__ = [
@@ -36,6 +37,7 @@ __all__ = [
   'timestamp_iso',
   'Wallet',
   'Credentials',
+  'SignedWithdrawal',
   'NetworkCode',
   'NetworkProfile',
   'MAINNET',

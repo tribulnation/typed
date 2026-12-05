@@ -22,7 +22,7 @@
   <a href="https://tribulnation.com/typed/margin_trade">
     <img src="https://img.shields.io/badge/docs-live-black" alt="Docs">
   </a>
-  <a href="LICENSE">
+  <a href="https://github.com/tribulnation/typed/blob/main/packages/margin_trade/LICENSE">
     <img src="https://img.shields.io/pypi/l/typed-margin_trade.svg" alt="License">
   </a>
 </p>
@@ -35,13 +35,18 @@
 ---
 
 ```python
+import asyncio
+
 from typed_margin_trade import MarginTrade
 
-async with MarginTrade.new(public=True) as client:
-  book = await client.info.l2_book('BTC')
-  bids, asks = book['levels'] or ([], [])  # an empty book answers `levels: []`
-  if bids and asks:
-    print(bids[0]['px'], asks[0]['px'])
+async def main():
+  async with MarginTrade.new(public=True) as client:
+    book = await client.info.l2_book('BTC')
+    bids, asks = book['levels'] or ([], [])  # an empty book answers `levels: []`
+    if bids and asks:
+      print(bids[0]['px'], asks[0]['px'])
+
+asyncio.run(main())
 ```
 
 ## Why Typed Margin Trade?
@@ -66,10 +71,16 @@ docs use testnet and read the key from `MARGIN_TRADE_TESTNET_PRIVATE_KEY`; see
 [Authenticated Setup](https://tribulnation.com/typed/margin_trade/authenticated-setup).
 
 ```python
+import asyncio
+
 from typed_margin_trade import MarginTrade
 
-async with MarginTrade.new(public=True, mainnet=False) as client:
-  mids = await client.info.all_mids()  # testnet prices
+async def main():
+  async with MarginTrade.new(public=True, mainnet=False) as client:
+    mids = await client.info.all_mids()  # testnet prices
+    print(mids['BTC'])
+
+asyncio.run(main())
 ```
 
 ## How To
@@ -91,4 +102,4 @@ async with MarginTrade.new(public=True, mainnet=False) as client:
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT — see [LICENSE](https://github.com/tribulnation/typed/blob/main/packages/margin_trade/LICENSE).

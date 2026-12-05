@@ -39,6 +39,38 @@ A withdrawal settles asynchronously, so `withdraw` returns nothing; follow it in
 transfer history. Only the master key can withdraw: an agent client raises `AuthError`
 without sending.
 
+## Sign First, Send Later
+
+To keep a record of a withdrawal before it goes out (to recover after a crash without
+signing a second one), sign it and send it as two steps. `sign_withdraw` takes the same
+arguments as `withdraw`, makes no request, and returns a `SignedWithdrawal`: plain JSON
+fields, no secret. `send_signed` sends its body unchanged.
+
+```python
+import dataclasses
+import json
+import os
+from typed_margin_trade import MarginTrade, SignedWithdrawal, Wallet
+
+wallet = Wallet.parse(os.environ['MARGIN_TRADE_TESTNET_PRIVATE_KEY'])
+
+async with MarginTrade.new(wallet, mainnet=False) as client:
+  signed = client.exchange.sign_withdraw(destination=wallet.address, amount='2000000')
+  saved = json.dumps(dataclasses.asdict(signed))  # persist this first
+
+  await client.exchange.send_signed(SignedWithdrawal(**json.loads(saved)))
+```
+
+Margin Trade gives a withdrawal no id, so reconcile with what the request itself carries:
+
+- `ts`, the signed request time: the venue refuses a request more than 60 s from its clock,
+  so one that was not sent within a minute of `ts` can never execute. Send promptly.
+- `signature`: the venue refuses a signature it has already seen, so sending the same
+  `SignedWithdrawal` twice withdraws at most once (the second send raises `AuthError`).
+- To tell whether one that was sent executed, look in `user.get_transfer_history` for a
+  `withdrawal` with the same destination (`to`), asset and amount created at or after `ts`
+  (the history reports token units: `amount='2000000'` shows as `2`).
+
 ## Move Between Perp And Spot
 
 `amount` is in micro-USDC, as a whole-number string (the same unit as `withdraw`):
