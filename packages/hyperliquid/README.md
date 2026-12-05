@@ -22,7 +22,7 @@
   <a href="https://tribulnation.com/typed/hyperliquid/">
     <img src="https://img.shields.io/badge/docs-live-black" alt="Docs">
   </a>
-  <a href="LICENSE">
+  <a href="https://github.com/tribulnation/typed/blob/main/packages/hyperliquid/LICENSE">
     <img src="https://img.shields.io/pypi/l/typed-hyperliquid.svg" alt="License">
   </a>
 </p>
@@ -35,13 +35,18 @@
 ---
 
 ```python
+import asyncio
+
 from typed_hyperliquid import Hyperliquid
 
-async with Hyperliquid.new(public=True) as client:
-  async with client.streams.trades('BTC') as trades:
-    async for msg in trades:
-      for trade in msg:
-        print(trade['px'], trade['sz'], trade['side'])
+async def main():
+  async with Hyperliquid.new(public=True) as client:
+    async with client.streams.trades('BTC') as trades:
+      async for msg in trades:
+        for trade in msg:
+          print(trade['px'], trade['sz'], trade['side'])
+
+asyncio.run(main())
 ```
 
 ## Why Typed Hyperliquid?
@@ -84,4 +89,4 @@ Typed Hyperliquid follows the principles outlined in [this blog post](https://tr
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT — see [LICENSE](https://github.com/tribulnation/typed/blob/main/packages/hyperliquid/LICENSE).

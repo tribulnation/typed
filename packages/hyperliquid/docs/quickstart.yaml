@@ -21,14 +21,14 @@ install:
   code: pip install typed-hyperliquid python-dotenv
 
 first_call:
-  body: Load the environment, then make your first call.
+  body: Load the environment, then make your first call. This call is public, so it needs no keys.
   code: |
     from dotenv import load_dotenv
     from typed_hyperliquid import Hyperliquid
 
     load_dotenv()
 
-    async with Hyperliquid.new() as client:
+    async with Hyperliquid.new(public=True) as client:
       mids = await client.info.all_mids()
       print(mids['BTC'])
 
@@ -50,41 +50,44 @@ how_tos:
     code: |
       from decimal import Decimal
 
-      meta = await client.info.perp_meta()
-      btc_asset = next(i for i, a in enumerate(meta['universe']) if a['name'] == 'BTC')  # resolve asset id
+      async with Hyperliquid.new() as client:
+        meta = await client.info.perp_meta()
+        btc_asset = next(i for i, a in enumerate(meta['universe']) if a['name'] == 'BTC')  # resolve asset id
 
-      result = await client.exchange.order(
-        orders=[{'a': btc_asset, 'b': True, 'p': Decimal('90000'), 's': Decimal('0.001'), 'r': False, 't': {'limit': {'tif': 'Gtc'}}}],
-        grouping='na',
-      )                                                                    # place an order (pass transport='ws' to send it over WS)
-      assert client.exchange.wallet is not None
-      user = client.exchange.wallet.address
-      order = await client.info.order_status(user=user, oid=123456789)    # check an order's status
-      open_orders = await client.info.open_orders(user=user)              # list open orders
-      await client.exchange.cancel(cancels=[{'a': btc_asset, 'o': 123456789}])  # cancel it
+        result = await client.exchange.order(
+          orders=[{'a': btc_asset, 'b': True, 'p': Decimal('90000'), 's': Decimal('0.001'), 'r': False, 't': {'limit': {'tif': 'Gtc'}}}],
+          grouping='na',
+        )                                                                    # place an order (pass transport='ws' to send it over WS)
+        assert client.exchange.wallet is not None
+        user = client.exchange.wallet.address
+        order = await client.info.order_status(user=user, oid=123456789)    # check an order's status
+        open_orders = await client.info.open_orders(user=user)              # list open orders
+        await client.exchange.cancel(cancels=[{'a': btc_asset, 'o': 123456789}])  # cancel it
 
   - title: Fetch balances & positions
     body: Spot balances, perp positions and margin, and portfolio history.
     code: |
-      assert client.exchange.wallet is not None
-      user = client.exchange.wallet.address
+      async with Hyperliquid.new() as client:
+        assert client.exchange.wallet is not None
+        user = client.exchange.wallet.address
 
-      spot = await client.info.spot_clearinghouse_state(user=user)  # spot balances
-      state = await client.info.clearinghouse_state(user=user)      # perp positions & margin
-      portfolio = await client.info.user_portfolio(user=user)       # account-value & PnL history
+        spot = await client.info.spot_clearinghouse_state(user=user)  # spot balances
+        state = await client.info.clearinghouse_state(user=user)      # perp positions & margin
+        portfolio = await client.info.user_portfolio(user=user)       # account-value & PnL history
 
   - title: Fetch transactions
     body: Fills, funding payments, and other ledger flows over a time range.
     code: |
       from datetime import datetime, timedelta, timezone
 
-      assert client.exchange.wallet is not None
-      user = client.exchange.wallet.address
-      start_time = datetime.now(timezone.utc) - timedelta(days=7)
+      async with Hyperliquid.new() as client:
+        assert client.exchange.wallet is not None
+        user = client.exchange.wallet.address
+        start_time = datetime.now(timezone.utc) - timedelta(days=7)
 
-      fills = await client.info.user_fills_by_time(user=user, start_time=start_time)          # fills
-      funding = await client.info.user_funding(user=user, start_time=start_time)              # funding payments
-      flows = await client.info.user_non_funding_ledger_updates(user=user, start_time=start_time)  # other ledger flows
+        fills = await client.info.user_fills_by_time(user=user, start_time=start_time)          # fills
+        funding = await client.info.user_funding(user=user, start_time=start_time)              # funding payments
+        flows = await client.info.user_non_funding_ledger_updates(user=user, start_time=start_time)  # other ledger flows
 
   - title: Listen to public data
     body: Public order book and trade subscriptions -- no credentials needed.
@@ -100,9 +103,10 @@ how_tos:
   - title: Listen to your trades
     body: Stream your own fills as they happen.
     code: |
-      assert client.exchange.wallet is not None
-      user = client.exchange.wallet.address
+      async with Hyperliquid.new() as client:
+        assert client.exchange.wallet is not None
+        user = client.exchange.wallet.address
 
-      async with client.streams.user_fills(user) as fills:  # your fills, as they happen
-        async for update in fills:
-          print(update['fills'])
+        async with client.streams.user_fills(user) as fills:  # your fills, as they happen
+          async for update in fills:
+            print(update['fills'])

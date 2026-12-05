@@ -9,6 +9,7 @@
     - fetch-market-data.md
     - fetch-balances-and-positions.md
     - fetch-transactions.md
+    - withdraw-usdc.md
     - listen-to-your-trades.md
     - listen-to-public-data.md
 - reference:
