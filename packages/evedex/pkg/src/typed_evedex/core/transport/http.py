@@ -61,17 +61,20 @@ class HttpRpcClient(RpcClient):
     params: Mapping[str, Any] | None,
     json: Any | None,
     auth: AuthMode,
+    content: str | None = None,
   ) -> Any:
     """Send one request, authenticated as `auth` says, and return the bare payload.
+
+    `content`, when given, is sent as the JSON body verbatim instead of encoding `json`.
 
     Raises:
       AuthError: A `private` request on a client with no usable credential for this
         service, or the venue rejected the credential.
     """
     headers = {'Accept': 'application/json'}
-    content = None
-    if json is not None:
+    if content is None and json is not None:
       content = dumps(json)
+    if content is not None:
       headers['Content-Type'] = 'application/json'
     url = self.base_url + path
     token = None
@@ -107,9 +110,15 @@ class HttpRpcClient(RpcClient):
     auth: AuthMode = 'public',
     validator: validator[T] | None = None,
     validate: bool | None = None,
+    content: str | None = None,
   ) -> T:
-    """Send one request to `base_url + path` and validate its bare payload."""
-    payload = await self.send(method, path, params=params, json=json, auth=auth)
+    """Send one request to `base_url + path` and validate its bare payload.
+
+    `content`, when given, is sent as the JSON body verbatim instead of encoding `json`.
+    """
+    payload = await self.send(
+      method, path, params=params, json=json, auth=auth, content=content
+    )
     if validator is not None and self.should_validate(validate):
       return validator.python(payload)
     return payload

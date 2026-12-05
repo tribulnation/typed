@@ -100,7 +100,8 @@ Command = Mapping[Literal['connect', 'subscribe', 'unsubscribe'], Mapping[str, A
 
 
 def raise_error(error: CommandError, *, channel: str | None = None):
-  """Raise the `typed_core` exception matching a Centrifugo command error.
+  """Raise the `typed_core` exception matching a Centrifugo command error; its `code` is
+  the exception's `code`.
 
   Raises:
     AuthError: Permission denied or expired token.
@@ -110,10 +111,10 @@ def raise_error(error: CommandError, *, channel: str | None = None):
   code = error['code']
   context = {'channel': channel, **error} if channel else dict(error)
   if code in (PERMISSION_DENIED, TOKEN_EXPIRED):
-    raise AuthError(context)
+    raise AuthError(context, code=code)
   if code in (UNKNOWN_CHANNEL, BAD_REQUEST):
-    raise BadRequest(context)
-  raise ApiError(context)
+    raise BadRequest(context, code=code)
+  raise ApiError(context, code=code)
 
 
 class Closure(TypedDict):

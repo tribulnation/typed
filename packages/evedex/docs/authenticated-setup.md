@@ -78,6 +78,38 @@ async with Evedex.new() as client:
   await client.auth.api_keys.delete(issued['id'])
 ```
 
+## Sign a Withdrawal Now, Send It Later
+
+`client.exchange.transfers.withdraw(...)` signs and sends in one call. To keep a record of
+the exact request before it leaves, sign it first, store it, then send it:
+
+```python
+from dataclasses import asdict
+import json
+
+from typed_evedex import Evedex, SignedWithdrawal
+
+async with Evedex.new() as client:
+  signed = client.exchange.transfers.sign_withdraw('0x...', amount='25')  # no network
+  stored = json.dumps(asdict(signed))  # persist this
+
+  restored = SignedWithdrawal(**json.loads(stored))
+  transfer = await client.exchange.transfers.send_signed(restored)
+  print(transfer['id'], transfer['status'])
+```
+
+`sign_withdraw` needs the wallet private key and makes no request; the amount is rounded
+down to 8 places. `send_signed` sends `signed.body` unchanged and adds only the API key or
+session token, so the stored object holds no credential.
+
+The signed message covers only the recipient and the amount: it has no nonce and does not
+expire. Sending the same `SignedWithdrawal` twice withdraws twice, and two withdrawals of
+the same amount to the same recipient have the same `signature` and `digest`. The venue's
+transfer `id` exists only once the withdrawal is accepted, so to find out whether a stored
+withdrawal went through, list recent transfers (`client.exchange.transfers.list(...)`) and
+match on amount and time. A `twofa` code is part of the signed body and goes stale, so send
+such a withdrawal soon after signing it.
+
 ## Demo Environment
 
 `Evedex.new(env='demo')` targets `evedex.io`, with its own accounts and the `EVEDEX_DEMO_`

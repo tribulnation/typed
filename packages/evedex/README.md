@@ -22,7 +22,7 @@
   <a href="https://tribulnation.com/typed/evedex">
     <img src="https://img.shields.io/badge/docs-live-black" alt="Docs">
   </a>
-  <a href="LICENSE">
+  <a href="https://github.com/tribulnation/typed/blob/main/packages/evedex/LICENSE">
     <img src="https://img.shields.io/pypi/l/typed-evedex.svg" alt="License">
   </a>
 </p>
@@ -35,11 +35,16 @@
 ---
 
 ```python
+import asyncio
+
 from typed_evedex import Evedex
 
-async with Evedex.new(public=True) as client:
-  book = await client.exchange.market.order_book(instrument='BTCUSD')
-  print(book['bids'][0], book['asks'][0])
+async def main():
+  async with Evedex.new(public=True) as client:
+    book = await client.exchange.market.order_book(instrument='BTCUSD')
+    print(book['bids'][0], book['asks'][0])
+
+asyncio.run(main())
 ```
 
 ## Why Typed EVEDEX?
@@ -62,11 +67,16 @@ Reading your account needs an API key or your wallet's private key; trading need
 private key, which signs every order. See [Authenticated Setup](https://tribulnation.com/typed/evedex/authenticated-setup).
 
 ```python
+import asyncio
+
 from typed_evedex import Evedex
 
-async with Evedex.new() as client:  # reads EVEDEX_PRIVATE_KEY / EVEDEX_API_KEY
-  balance = await client.exchange.account.available_balance()
-  print(balance['availableBalance'])
+async def main():
+  async with Evedex.new() as client:  # reads EVEDEX_PRIVATE_KEY / EVEDEX_API_KEY
+    balance = await client.exchange.account.available_balance()
+    print(balance['availableBalance'])
+
+asyncio.run(main())
 ```
 
 Pass `env='demo'` to use the EVEDEX demo environment (`evedex.io`) instead of production.
@@ -90,4 +100,4 @@ Pass `env='demo'` to use the EVEDEX demo environment (`evedex.io`) instead of pr
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT — see [LICENSE](https://github.com/tribulnation/typed/blob/main/packages/evedex/LICENSE).

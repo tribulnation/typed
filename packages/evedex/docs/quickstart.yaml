@@ -31,14 +31,16 @@ how_tos:
       See [Fetch Market Data](/typed/evedex/how-to/fetch-market-data).
     code: |
       from datetime import datetime, timezone
-      instruments = await client.exchange.market.instruments()                    # every instrument
-      btc = await client.exchange.market.instrument('BTCUSD')                     # one instrument
-      book = await client.exchange.market.order_book(instrument='BTCUSD')         # order book
-      trades = await client.exchange.market.recent_trades('BTCUSD')               # recent trades
-      info = await client.exchange.market.info()                                  # exchange state and fees
-      candles = await client.market_data.candles_paged(                           # candle history
-        instrument='BTCUSD', group='1h', after=datetime(2026, 1, 1, tzinfo=timezone.utc), before=datetime.now(timezone.utc)
-      )
+
+      async with Evedex.new(public=True) as client:
+        instruments = await client.exchange.market.instruments()                    # every instrument
+        btc = await client.exchange.market.instrument('BTCUSD')                     # one instrument
+        book = await client.exchange.market.order_book(instrument='BTCUSD')         # order book
+        trades = await client.exchange.market.recent_trades('BTCUSD')               # recent trades
+        info = await client.exchange.market.info()                                  # exchange state and fees
+        candles = await client.market_data.candles_paged(                           # candle history
+          instrument='BTCUSD', group='1h', after=datetime(2026, 1, 1, tzinfo=timezone.utc), before=datetime.now(timezone.utc)
+        )
 
   - title: Fetch account data
     body: >-
