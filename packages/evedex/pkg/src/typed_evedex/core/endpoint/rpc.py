@@ -68,6 +68,9 @@ BODYLESS = frozenset({'GET', 'DELETE'})
 class RpcClient(Protocol):
   """Structural interface a transport implements to back an `RpcEndpoint`."""
 
+  chain_id: int
+  """Chain id of the EIP-712 domain the client signs in."""
+
   async def request(
     self,
     method: str,
@@ -78,8 +81,10 @@ class RpcClient(Protocol):
     auth: AuthMode = 'public',
     validator: validator[T] | None = None,
     validate: bool | None = None,
+    content: str | None = None,
   ) -> T:
-    """Send one request and return its validated bare payload."""
+    """Send one request and return its validated bare payload; `content`, when given, is
+    the JSON body sent verbatim instead of encoding `json`."""
     ...
 
   def sign(self, action: Action, body: Mapping[str, Any]) -> dict[str, Any]:
@@ -122,6 +127,22 @@ def fill_path(template: str, fields: Mapping[str, Any]) -> str:
 
 
 @dataclass(kw_only=True, frozen=True)
+class Prepared:
+  """One call's wire, built (and signed, if the endpoint is) but not sent."""
+
+  method: str
+  """HTTP method."""
+  path: str
+  """Path, placeholders filled."""
+  params: Mapping[str, Any] | None
+  """Query string, or `None`."""
+  body: Any
+  """JSON body, or `None`."""
+  auth: AuthMode
+  """How the call authenticates."""
+
+
+@dataclass(kw_only=True, frozen=True)
 class RpcEndpoint:
   """Base class for REST endpoints (Exchange, Auth and market-data services)."""
 
@@ -136,39 +157,33 @@ class RpcEndpoint:
     """Exit the transport."""
     await self.client.__aexit__(exc_type, exc_value, traceback)
 
-  async def request(
+  def prepare(
     self,
     request: Any = None,
     *,
     method: str,
     path: str,
     meta: Meta = {},
-    validate: bool | None = None,
     request_type: type[Any] | UnionType | None = None,
-    response_type: type[T] | UnionType | None = None,
-  ) -> T:
-    """Send one generated call; see the module docstring for the wire rules.
+  ) -> Prepared:
+    """Build (and, for a signed endpoint, EIP-712-sign) one generated call's wire, without
+    sending it; see the module docstring for the wire rules.
 
     Args:
       request: The generated `Request` value, or `None` for a parameterless call.
       method: HTTP method.
       path: Path template, `{name}` placeholders filled from `request`.
       meta: The endpoint's declared quirks.
-      validate: Per-call override of response validation.
       request_type: The generated request type, which serializes `request`.
-      response_type: The generated response type, which validates the reply.
 
     Raises:
-      AuthError: The call needs credentials (or a wallet key, to sign) the client lacks.
-      LogicError: A path parameter is missing.
+      AuthError: The call is signed and the client has no wallet key.
+      LogicError: A path parameter or a signed struct member is missing.
     """
     fields = wire_value(request, request_type)
     names = set(PLACEHOLDER.findall(path))
     url = fill_path(path, fields)
     rest = {key: value for key, value in fields.items() if key not in names}
-    response_validator = (
-      validator(cast(type[T], response_type)) if response_type is not None else None
-    )
     auth: AuthMode = meta.get('auth', 'public')
     action = meta.get('sign')
     params: Mapping[str, Any] | None = None
@@ -189,12 +204,52 @@ class RpcEndpoint:
       params = rest or None
     else:
       body = rest
-    return await self.client.request(
-      method,
-      url,
+    return Prepared(
+      method=method,
+      path=url,
       params=params,
-      json=body,
+      body=body,
       auth='private' if action is not None else auth,
+    )
+
+  async def request(
+    self,
+    request: Any = None,
+    *,
+    method: str,
+    path: str,
+    meta: Meta = {},
+    validate: bool | None = None,
+    request_type: type[Any] | UnionType | None = None,
+    response_type: type[T] | UnionType | None = None,
+  ) -> T:
+    """Send one generated call: `prepare` its wire, then send it.
+
+    Args:
+      request: The generated `Request` value, or `None` for a parameterless call.
+      method: HTTP method.
+      path: Path template, `{name}` placeholders filled from `request`.
+      meta: The endpoint's declared quirks.
+      validate: Per-call override of response validation.
+      request_type: The generated request type, which serializes `request`.
+      response_type: The generated response type, which validates the reply.
+
+    Raises:
+      AuthError: The call needs credentials (or a wallet key, to sign) the client lacks.
+      LogicError: A path parameter is missing.
+    """
+    prepared = self.prepare(
+      request, method=method, path=path, meta=meta, request_type=request_type
+    )
+    response_validator = (
+      validator(cast(type[T], response_type)) if response_type is not None else None
+    )
+    return await self.client.request(
+      prepared.method,
+      prepared.path,
+      params=prepared.params,
+      json=prepared.body,
+      auth=prepared.auth,
       validator=response_validator,
       validate=validate,
     )

@@ -10,6 +10,7 @@ from .core import (
   LogicError,
   Environment,
   EnvironmentProfile,
+  SignedWithdrawal,
 )
 
 __all__ = [
@@ -24,4 +25,5 @@ __all__ = [
   'LogicError',
   'Environment',
   'EnvironmentProfile',
+  'SignedWithdrawal',
 ]

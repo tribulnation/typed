@@ -18,6 +18,7 @@ from .types import (
 from .environments import Environment, EnvironmentProfile, ENVIRONMENTS
 from .auth import Credentials, Session
 from .signing import Action, order_id
+from .withdrawal import SignedWithdrawal
 from .endpoint.rpc import RpcEndpoint, RpcClient, AuthMode
 from .endpoint.stream import StreamEndpoint, StreamClient, Namespace
 from .client import ClientBase
@@ -43,6 +44,7 @@ __all__ = [
   'Session',
   'Action',
   'order_id',
+  'SignedWithdrawal',
   'RpcEndpoint',
   'RpcClient',
   'AuthMode',

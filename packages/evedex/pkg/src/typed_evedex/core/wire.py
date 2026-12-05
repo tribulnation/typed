@@ -58,7 +58,8 @@ def raise_for_status(response: httpx.Response):
   An error body is `{tagId, date, error, label}`; `label` names the failure
   (`unauthorized_error`, `instrument_not_found_error`) but is not reliable on its own: a
   query that fails validation answers `400` labelled `internal_server_error`. So the HTTP
-  status decides the exception, and the body rides along on it.
+  status decides the exception, and the body rides along on it. The `label` is the
+  exception's `code`.
 
   Raises:
     AuthError: Status `401` or `403`, or a label in `AUTH_LABELS`.
@@ -73,15 +74,17 @@ def raise_for_status(response: httpx.Response):
   except ValidationError:
     payload = response.text
   status = response.status_code
+  label = payload.get('label') if isinstance(payload, dict) else None
+  code = label if isinstance(label, str) else None
   if status in (401, 403):
-    raise AuthError(status, payload)
-  if isinstance(payload, dict) and payload.get('label') in AUTH_LABELS:
-    raise AuthError(status, payload)
+    raise AuthError(status, payload, code=code)
+  if isinstance(payload, dict) and code in AUTH_LABELS:
+    raise AuthError(status, payload, code=code)
   if status == 429:
-    raise RateLimited(status, payload)
+    raise RateLimited(status, payload, code=code)
   if 400 <= status < 500:
-    raise BadRequest(status, payload)
-  raise ApiError(status, payload)
+    raise BadRequest(status, payload, code=code)
+  raise ApiError(status, payload, code=code)
 
 
 def unwrap(response: httpx.Response) -> Any:
