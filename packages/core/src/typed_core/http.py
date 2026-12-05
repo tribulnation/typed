@@ -120,5 +120,57 @@ class HttpClient:
       # Transport messages can repeat the signed URL; don't copy their arguments
       # or include their traceback in ordinary exception logging.
       raise NetworkError(
-        f'Error sending request to {method} {target} ({type(e).__name__})'
-      ) from None
+        f'Error sending request to {method} {target} ({type(e).__name__})',
+        sent=request_sent(e),
+      ) from without_message(e)
+
+
+NOT_SENT: tuple[type[httpx.HTTPError], ...] = (
+  httpx.ConnectError,
+  httpx.ConnectTimeout,
+  httpx.PoolTimeout,
+  httpx.ProxyError,
+  httpx.UnsupportedProtocol,
+)
+"""Failures before any byte of the request left: no connection, or none free in time."""
+SENT: tuple[type[httpx.HTTPError], ...] = (
+  httpx.ReadTimeout,
+  httpx.ReadError,
+  httpx.DecodingError,
+  httpx.TooManyRedirects,
+)
+"""Failures after the whole request was written: reading or decoding the reply."""
+
+
+def request_sent(error: httpx.HTTPError) -> bool | None:
+  """Whether the request that failed with `error` reached the server.
+
+  `False` for a connection failure, `True` for a failure reading the reply, `None` when it
+  cannot be told: a write failure or timeout (part of the request may have left), a
+  server that closed the connection without replying (`RemoteProtocolError`), or any
+  other transport error.
+
+  Args:
+    error: The error HTTPX raised.
+  """
+  if isinstance(error, NOT_SENT):
+    return False
+  if isinstance(error, SENT):
+    return True
+  return None
+
+
+def without_message(error: httpx.HTTPError) -> httpx.HTTPError | None:
+  """A new error of the same type as `error`, named only by its type.
+
+  Kept as the `NetworkError`'s cause, so callers can still inspect the transport error's
+  type, while its message, which can repeat a signed URL, and its traceback are dropped.
+  `None` if the type cannot be rebuilt from a message alone.
+
+  Args:
+    error: The error HTTPX raised.
+  """
+  try:
+    return type(error)(type(error).__name__)
+  except Exception:
+    return None
