@@ -22,7 +22,7 @@
   <a href="https://tribulnation.com/typed/aster">
     <img src="https://img.shields.io/badge/docs-live-black" alt="Docs">
   </a>
-  <a href="LICENSE">
+  <a href="https://github.com/tribulnation/typed/blob/main/packages/aster/LICENSE">
     <img src="https://img.shields.io/pypi/l/typed-aster.svg" alt="License">
   </a>
 </p>
@@ -35,11 +35,16 @@
 ---
 
 ```python
+import asyncio
+
 from typed_aster import Aster
 
-async with Aster.new(public=True) as client:
-  book = await client.futures.market.depth('BTCUSDT', limit=5)
-  print(book['bids'][0])
+async def main():
+  async with Aster.new(public=True) as client:
+    book = await client.futures.market.depth('BTCUSDT', limit=5)
+    print(book['bids'][0])
+
+asyncio.run(main())
 ```
 
 One `Aster` client covers five surfaces:
@@ -93,4 +98,4 @@ Typed Aster follows the principles outlined in [this blog post](https://tribulna
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT — see [LICENSE](https://github.com/tribulnation/typed/blob/main/packages/aster/LICENSE).

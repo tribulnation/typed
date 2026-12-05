@@ -27,10 +27,13 @@ from ..auth import (
   sign_action,
   sign_message,
   sign_withdraw,
+  typed_data_digest,
+  withdraw_typed_data,
 )
 from ..endpoint.rpc import Meta, RpcClient
 from ..envelope import unwrap
 from ..exc import AuthError, LogicError
+from ..withdrawal import SignedWithdrawal
 
 T = TypeVar('T')
 
@@ -139,25 +142,42 @@ class HttpRpcClient(RpcClient):
     Raises:
       AuthError: The wallet this mode needs was not given to the client.
     """
+    if meta.get('sign') == 'withdraw':
+      signed = self.sign_withdrawal(path, list((params or {}).items()))
+      return await self.send_withdrawal(
+        signed, path=path, validator=validator, validate=validate
+      )
     query = self.sign(meta, list((params or {}).items()), child=child)
     response = await self.send(method, path, query)
     return self.result(response, validator, validate=validate)
 
-  def sign(self, meta: Meta, params: Params, *, child: Wallet | None = None) -> str:
-    """Append the authentication parameters for `meta`'s mode to `params`, sign, and
-    return the final query string with `signature` last.
+  def require_credentials(self) -> Credentials:
+    """The client's credentials.
 
     Raises:
-      AuthError: No credentials, or the wallet this mode needs is missing.
-      ValueError: A co-signed call was made without the `child` wallet.
+      AuthError: The client was built without credentials.
     """
-    creds = self.credentials
-    if creds is None:
+    if self.credentials is None:
       raise AuthError(
         'No credentials for this surface: the client was built with `public=True`, '
         'or, for Aster Chain (mainnet only), with `mainnet=False`.'
       )
+    return self.credentials
+
+  def sign(self, meta: Meta, params: Params, *, child: Wallet | None = None) -> str:
+    """Append the authentication parameters for `meta`'s mode to `params`, sign, and
+    return the final query string with `signature` last. Withdrawals sign through
+    `sign_withdrawal` instead.
+
+    Raises:
+      AuthError: No credentials, or the wallet this mode needs is missing.
+      LogicError: Called for a withdrawal.
+      ValueError: A co-signed call was made without the `child` wallet.
+    """
+    creds = self.require_credentials()
     mode = meta.get('sign', 'agent')
+    if mode == 'withdraw':
+      raise LogicError('Withdrawals are signed by `sign_withdrawal`.')
     params, caller_nonce = pop_nonce(params)
     nonce = creds.nonces.next() if caller_nonce is None else caller_nonce
 
@@ -167,13 +187,18 @@ class HttpRpcClient(RpcClient):
     if mode == 'main':
       return self.sign_main(creds, meta, params, nonce=nonce, child=child)
 
-    if mode == 'withdraw':
-      params = self.withdraw_params(creds, params, nonce=creds.nonces.next())
+    return self.sign_agent(creds, encode(params), nonce=nonce)
 
+  def sign_agent(self, creds: Credentials, query: str, *, nonce: int) -> str:
+    """Append `user`, `signer` and `nonce` to an encoded `query`, have the agent sign
+    `Message{msg}` over the result, and return it with `signature` last.
+
+    Raises:
+      AuthError: The client has no agent wallet.
+    """
     agent = creds.require_agent()
-    msg = encode(
-      [*params, ('user', creds.user), ('signer', agent.address), ('nonce', nonce)]
-    )
+    auth = encode([('user', creds.user), ('signer', agent.address), ('nonce', nonce)])
+    msg = f'{query}&{auth}' if query else auth
     signature = sign_message(agent, msg, chain_id=self.chain_id)
     return f'{msg}&{encode([("signature", signature)])}'
 
@@ -246,29 +271,77 @@ class HttpRpcClient(RpcClient):
     signature = sign_message(main, msg, chain_id=chain_id)
     return f'{msg}&{encode([("signature", signature)])}'
 
-  def withdraw_params(
-    self, creds: Credentials, params: Params, *, nonce: int
-  ) -> Params:
-    """Add the main wallet's `userNonce`/`userSignature` over the EVM withdraw `Action`.
+  def sign_withdrawal(self, path: str, params: Params) -> SignedWithdrawal:
+    """Sign an EVM withdrawal with the main wallet, without sending it.
+
+    Appends `userNonce` (a fresh nonce) and `userSignature`, the main wallet's EIP-712
+    signature of the withdraw `Action`. The agent's request signature is added later,
+    by `send_withdrawal`.
+
+    Args:
+      path: The withdraw endpoint path, relative to this surface's base URL.
+      params: The withdrawal parameters, in sending order.
 
     Raises:
-      AuthError: The client has no main wallet.
+      AuthError: The client has no credentials or no main wallet.
+      ValueError: `chainId` is not a documented EVM withdraw chain.
     """
+    creds = self.require_credentials()
     main = creds.require_main()
+    user_nonce = creds.nonces.next()
     values = dict(params)
     chain_id = int(values['chainId'])
-    signature = sign_withdraw(
-      main,
+    typed_data = withdraw_typed_data(
       chain_id=chain_id,
       signature_chain_id=int(values.get('signatureChainId', chain_id)),
       receiver=values['receiver'],
       asset=values['asset'],
       amount=str(wire_value(values['amount'])),
       fee=str(wire_value(values['fee'])),
-      nonce=nonce,
+      nonce=user_nonce,
       mainnet=self.mainnet,
     )
-    return [*params, ('userNonce', nonce), ('userSignature', signature)]
+    signature = sign_withdraw(main, typed_data)
+    return SignedWithdrawal(
+      url=self.url(path, ''),
+      user=creds.user,
+      query=encode([*params, ('userNonce', user_nonce), ('userSignature', signature)]),
+      user_nonce=user_nonce,
+      user_signature=signature,
+      digest=typed_data_digest(typed_data),
+    )
+
+  async def send_withdrawal(
+    self,
+    signed: SignedWithdrawal,
+    *,
+    path: str,
+    validator: validator[T] | None = None,
+    validate: bool | None = None,
+  ) -> T:
+    """Send a withdrawal from `sign_withdrawal`: its query string unchanged, then the
+    agent's `user`, `signer`, a fresh `nonce` and `signature`.
+
+    Args:
+      signed: The signed withdrawal.
+      path: The withdraw endpoint path it must have been signed for.
+      validator: Validates the reply.
+      validate: Per-call override of response validation.
+
+    Raises:
+      ValueError: `signed` was built for another endpoint, network or account.
+      AuthError: The client has no credentials or no agent wallet.
+    """
+    creds = self.require_credentials()
+    if signed.url != self.url(path, ''):
+      raise ValueError(
+        f'This withdrawal was signed for {signed.url}, not {self.url(path, "")}.'
+      )
+    if signed.user.lower() != creds.user.lower():
+      raise ValueError(f'This withdrawal was signed for account {signed.user}.')
+    query = self.sign_agent(creds, signed.query, nonce=creds.nonces.next())
+    response = await self.send('POST', path, query)
+    return self.result(response, validator, validate=validate)
 
 
 def pop_nonce(params: Params) -> tuple[Params, int | None]:

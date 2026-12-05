@@ -28,12 +28,13 @@ how_tos:
   - title: Fetch market data
     body: Symbols, order books, candles, tickers, trades and funding. Public, no credentials needed.
     code: |
-      info = await client.futures.market.exchange_info()  # symbols and trading rules
-      book = await client.futures.market.depth('BTCUSDT', limit=10)  # order book
-      candles = await client.spot.market.klines('BTCUSDT', interval='1h')  # candles
-      ticker = await client.futures.market.ticker_24hr('BTCUSDT')  # 24h ticker
-      trades = await client.futures.market.trades('BTCUSDT')  # recent trades
-      funding = await client.futures.market.funding_rate('BTCUSDT')  # funding rates
+      async with Aster.new(public=True) as client:
+        info = await client.futures.market.exchange_info()  # symbols and trading rules
+        book = await client.futures.market.depth('BTCUSDT', limit=10)  # order book
+        candles = await client.spot.market.klines('BTCUSDT', interval='1h')  # candles
+        ticker = await client.futures.market.ticker_24hr('BTCUSDT')  # 24h ticker
+        trades = await client.futures.market.trades('BTCUSDT')  # recent trades
+        funding = await client.futures.market.funding_rate('BTCUSDT')  # funding rates
 
   - title: Fetch account data
     body: Balances, positions, settings and history, signed by your API wallet.

@@ -62,8 +62,8 @@ def unwrap(response: httpx.Response) -> Any:
   envelope = validate_envelope.python(payload)
   if (error := envelope.get('error')) is not None:
     if error['code'] in BAD_REQUEST_CODES:
-      raise BadRequest(error['code'], error['message'], envelope)
-    raise ApiError(error['code'], error['message'], envelope)
+      raise BadRequest(error['code'], error['message'], envelope, code=error['code'])
+    raise ApiError(error['code'], error['message'], envelope, code=error['code'])
   if 'result' not in envelope:
     raise ValidationError(f'JSON-RPC reply without result or error: {envelope}')
   return envelope['result']

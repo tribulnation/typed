@@ -8,6 +8,7 @@ from .core import (
   AuthError,
   RateLimited,
   LogicError,
+  SignedWithdrawal,
 )
 
 __all__ = [
@@ -20,4 +21,5 @@ __all__ = [
   'AuthError',
   'RateLimited',
   'LogicError',
+  'SignedWithdrawal',
 ]

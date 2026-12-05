@@ -335,8 +335,7 @@ def sign_action(
   )
 
 
-def sign_withdraw(
-  account: LocalAccount,
+def withdraw_typed_data(
   *,
   chain_id: int,
   signature_chain_id: int,
@@ -346,11 +345,10 @@ def sign_withdraw(
   fee: str,
   nonce: int,
   mainnet: bool,
-) -> str:
-  """Sign the EVM withdraw `Action` with the main wallet.
+) -> dict[str, Any]:
+  """The EIP-712 typed data of the EVM withdraw `Action`, as the main wallet signs it.
 
   Args:
-    account: The main wallet.
     chain_id: The withdraw chain, which names the `destination Chain`.
     signature_chain_id: The EIP-712 domain `chainId`, normally `chain_id`.
     receiver: The destination address.
@@ -366,26 +364,28 @@ def sign_withdraw(
   chain_name = WITHDRAW_CHAIN_NAMES.get(chain_id)
   if chain_name is None:
     raise ValueError(f'Unsupported EVM withdraw chainId: {chain_id}')
-  return sign_typed_data(
-    account,
-    domain={
+  return {
+    'types': {
+      'EIP712Domain': EIP712_DOMAIN_TYPE,
+      'Action': [
+        {'name': 'type', 'type': 'string'},
+        {'name': 'destination', 'type': 'address'},
+        {'name': 'destination Chain', 'type': 'string'},
+        {'name': 'token', 'type': 'string'},
+        {'name': 'amount', 'type': 'string'},
+        {'name': 'fee', 'type': 'string'},
+        {'name': 'nonce', 'type': 'uint256'},
+        {'name': 'aster chain', 'type': 'string'},
+      ],
+    },
+    'primaryType': 'Action',
+    'domain': {
       'name': 'Aster',
       'version': '1',
       'chainId': signature_chain_id,
       'verifyingContract': ZERO_ADDRESS,
     },
-    primary_type='Action',
-    fields=[
-      {'name': 'type', 'type': 'string'},
-      {'name': 'destination', 'type': 'address'},
-      {'name': 'destination Chain', 'type': 'string'},
-      {'name': 'token', 'type': 'string'},
-      {'name': 'amount', 'type': 'string'},
-      {'name': 'fee', 'type': 'string'},
-      {'name': 'nonce', 'type': 'uint256'},
-      {'name': 'aster chain', 'type': 'string'},
-    ],
-    message={
+    'message': {
       'type': 'Withdraw',
       'destination': receiver,
       'destination Chain': chain_name,
@@ -395,4 +395,23 @@ def sign_withdraw(
       'nonce': nonce,
       'aster chain': 'Mainnet' if mainnet else 'Testnet',
     },
+  }
+
+
+def typed_data_digest(typed_data: Mapping[str, Any]) -> str:
+  """The `0x`-prefixed EIP-712 digest (`keccak(0x1901 || domain || struct)`) of `typed_data`."""
+  signable = encode_typed_data(full_message=dict(typed_data))
+  return (
+    '0x' + keccak(b'\x19' + signable.version + signable.header + signable.body).hex()
   )
+
+
+def sign_withdraw(account: LocalAccount, typed_data: Mapping[str, Any]) -> str:
+  """Sign the EVM withdraw `Action` (see `withdraw_typed_data`) with the main wallet.
+
+  Args:
+    account: The main wallet.
+    typed_data: The `Action` typed data.
+  """
+  signed = account.sign_message(encode_typed_data(full_message=dict(typed_data)))
+  return '0x' + signed.signature.hex().removeprefix('0x')

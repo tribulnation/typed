@@ -69,6 +69,45 @@ async with Aster.new() as client:
 `client.spot.wallet.withdraw` and `client.prediction.wallet.withdraw` work the same way.
 `solana_withdraw` sends to a Solana address and is signed by the API wallet alone.
 
+## Sign Now, Send Later
+
+To record a withdrawal before it leaves, split it in two. `sign_withdraw` takes the same
+arguments as `withdraw`, has the main wallet sign, and returns a `SignedWithdrawal` without
+sending anything. `send_signed` adds the API wallet's request signature and sends it
+unchanged:
+
+```python
+import dataclasses
+import json
+from decimal import Decimal
+
+from typed_aster import Aster, SignedWithdrawal
+
+async with Aster.new() as client:
+  signed = client.futures.wallet.sign_withdraw(
+    amount=Decimal('25'),
+    chain_id=56,
+    asset='USDT',
+    fee=Decimal('0.5'),
+    receiver='0x...your-address',
+  )
+  saved = json.dumps(dataclasses.asdict(signed))  # store it, keyed by signed.user_nonce
+
+  signed = SignedWithdrawal(**json.loads(saved))
+  result = await client.futures.wallet.send_signed(signed)
+  print(result['withdrawId'])
+```
+
+`SignedWithdrawal` holds no key. `user_nonce` and `user_signature` identify the withdrawal
+before it is sent. Send it within about an hour of signing: Aster accepts a `userNonce` up to
+one hour away from the request's own nonce, which is drawn at send time. Aster does not
+document whether it refuses the same withdrawal sent twice, so check the history before
+resending one whose outcome you do not know. `send_signed` only needs the API wallet, and it
+refuses a withdrawal signed for another surface, network or account.
+`client.spot.wallet`, `client.prediction.wallet`, `client.chain.perp` and `client.chain.spot`
+offer the same pair. Solana withdrawals have no sign-only step: the API wallet's request
+signature is all they carry, and it expires within a minute.
+
 ## Move Funds Between Wallets
 
 ```python
