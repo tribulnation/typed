@@ -21,15 +21,15 @@ install:
 
 first_call:
   body: >-
-    Load the environment, then make your first call. Prices and sizes are x18 integers:
-    divide by `10**18`.
+    Load the environment, then make your first call. This call is public, so it needs no keys.
+    Prices and sizes are x18 integers: divide by `10**18`.
   code: |
     from dotenv import load_dotenv
     from typed_nado import Nado
 
     load_dotenv()
 
-    async with Nado.new() as client:
+    async with Nado.new(public=True) as client:
       price = await client.gateway.market_price(2)  # BTC-PERP
       print(price['bid_x18'] / 10**18, price['ask_x18'] / 10**18)
 
@@ -51,11 +51,12 @@ how_tos:
       Balances, open orders, fees and history. Defaults to your own subaccount.
       [Full guide](/typed/nado/how-to/fetch-account-data).
     code: |
-      info = await client.gateway.subaccount_info()  # balances and health
-      open_orders = await client.gateway.subaccount_orders(product_id=2)  # open orders
-      fees = await client.gateway.fee_rates()  # fee tier and rates
-      positions = await client.archive.positions(open=True)  # open positions
-      funding = await client.archive.interest_and_funding(product_ids=[2], limit=100)  # funding paid
+      async with Nado.new() as client:
+        info = await client.gateway.subaccount_info()  # balances and health
+        open_orders = await client.gateway.subaccount_orders(product_id=2)  # open orders
+        fees = await client.gateway.fee_rates()  # fee tier and rates
+        positions = await client.archive.positions(open=True)  # open positions
+        funding = await client.archive.interest_and_funding(product_ids=[2], limit=100)  # funding paid
 
   - title: Place & manage orders
     body: >-
@@ -66,14 +67,15 @@ how_tos:
       from datetime import datetime, timedelta, timezone
       from typed_nado import order_appendix
 
-      expiry = datetime.now(timezone.utc) + timedelta(days=1)
-      placed = await client.gateway.place_order(  # place a post-only buy of 0.002 BTC
-        product_id=2,
-        order={'priceX18': 50_000 * 10**18, 'amount': 2 * 10**15, 'expiration': expiry, 'appendix': order_appendix('post_only')},
-      )
-      state = await client.gateway.order(2, digest=placed['digest'])  # query it
-      await client.gateway.cancel_orders({'productIds': [2], 'digests': [placed['digest']]})  # cancel it
-      await client.gateway.cancel_product_orders({'productIds': [2]})  # cancel all on BTC-PERP
+      async with Nado.new() as client:
+        expiry = datetime.now(timezone.utc) + timedelta(days=1)
+        placed = await client.gateway.place_order(  # place a post-only buy of 0.002 BTC
+          product_id=2,
+          order={'priceX18': 50_000 * 10**18, 'amount': 2 * 10**15, 'expiration': expiry, 'appendix': order_appendix('post_only')},
+        )
+        state = await client.gateway.order(2, digest=placed['digest'])  # query it
+        await client.gateway.cancel_orders({'productIds': [2], 'digests': [placed['digest']]})  # cancel it
+        await client.gateway.cancel_product_orders({'productIds': [2]})  # cancel all on BTC-PERP
 
   - title: Paginate through results
     body: >-
@@ -89,12 +91,13 @@ how_tos:
       Public market streams and your own order updates over one WebSocket.
       [Full guide](/typed/nado/how-to/listen-to-live-streams).
     code: |
-      async with client.streams.trade(2) as trades:  # public trades
-        async for trade in trades:
-          print(trade['price'] / 10**18)
-      async with client.streams.order_update(product_id=2) as updates:  # your orders (signed)
-        async for update in updates:
-          print(update['digest'], update['reason'])
+      async with Nado.new() as client:
+        async with client.streams.trade(2) as trades:  # public trades
+          async for trade in trades:
+            print(trade['price'] / 10**18)
+        async with client.streams.order_update(product_id=2) as updates:  # your orders (signed)
+          async for update in updates:
+            print(update['digest'], update['reason'])
 
   - title: Withdraw & transfer collateral
     body: >-
@@ -104,10 +107,11 @@ how_tos:
     code: |
       from typed_nado.core import subaccount_bytes32
 
-      limit = await client.gateway.max_withdrawable(product_id=0)  # withdrawable USDT0 (x18)
-      await client.gateway.withdraw_collateral({'productId': 0, 'amount': 25 * 10**6})  # withdraw 25 USDT0 (6 decimals)
-      other = subaccount_bytes32('0xYourWalletAddress', 'savings')
-      await client.gateway.transfer_quote({'recipient': other, 'amount': 10 * 10**18})  # transfer 10 USDT0
+      async with Nado.new() as client:
+        limit = await client.gateway.max_withdrawable(product_id=0)  # withdrawable USDT0 (x18)
+        await client.gateway.withdraw_collateral({'productId': 0, 'amount': 25 * 10**6})  # withdraw 25 USDT0 (6 decimals)
+        other = subaccount_bytes32('0xYourWalletAddress', 'savings')
+        await client.gateway.transfer_quote({'recipient': other, 'amount': 10 * 10**18})  # transfer 10 USDT0
 
   - title: Use the NLP vault
     body: >-
@@ -115,7 +119,8 @@ how_tos:
       Signs and executes on mainnet with real funds; try `Nado.new(network='testnet')` first.
       [Full guide](/typed/nado/how-to/use-the-nlp-vault).
     code: |
-      pools = await client.gateway.nlp_pool_info()  # vault pools
-      balances = await client.gateway.nlp_locked_balances()  # your locked/unlocked NLP
-      await client.gateway.mint_nlp({'quoteAmount': 100 * 10**18})  # mint with 100 USDT0
-      await client.gateway.burn_nlp({'nlpAmount': 50 * 10**18})  # burn 50 NLP
+      async with Nado.new() as client:
+        pools = await client.gateway.nlp_pool_info()  # vault pools
+        balances = await client.gateway.nlp_locked_balances()  # your locked/unlocked NLP
+        await client.gateway.mint_nlp({'quoteAmount': 100 * 10**18})  # mint with 100 USDT0
+        await client.gateway.burn_nlp({'nlpAmount': 50 * 10**18})  # burn 50 NLP

@@ -22,7 +22,7 @@
   <a href="https://tribulnation.com/typed/nado">
     <img src="https://img.shields.io/badge/docs-live-black" alt="Docs">
   </a>
-  <a href="LICENSE">
+  <a href="https://github.com/tribulnation/typed/blob/main/packages/nado/LICENSE">
     <img src="https://img.shields.io/pypi/l/typed-nado.svg" alt="License">
   </a>
 </p>
@@ -35,11 +35,16 @@
 ---
 
 ```python
+import asyncio
+
 from typed_nado import Nado
 
-async with Nado.new(public=True) as client:
-  price = await client.gateway.market_price(2)  # BTC-PERP
-  print(price['bid_x18'] / 10**18, price['ask_x18'] / 10**18)
+async def main():
+  async with Nado.new(public=True) as client:
+    price = await client.gateway.market_price(2)  # BTC-PERP
+    print(price['bid_x18'] / 10**18, price['ask_x18'] / 10**18)
+
+asyncio.run(main())
 ```
 
 
@@ -103,4 +108,4 @@ Typed Nado follows the principles outlined in [this blog post](https://tribulnat
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT — see [LICENSE](https://github.com/tribulnation/typed/blob/main/packages/nado/LICENSE).

@@ -66,14 +66,14 @@ def raise_code(code: int | None, message: str, payload: Any) -> NoReturn:
     BadRequest: Any other code.
   """
   if code in RATE_LIMIT_CODES or (code is None and 'rate limit' in message.lower()):
-    raise RateLimited(code, message, payload)
+    raise RateLimited(code, message, payload, code=code)
   if code is None:
-    raise ApiError(None, message, payload)
+    raise ApiError(None, message, payload, code=code)
   if code in AUTH_CODES:
-    raise AuthError(code, message, payload)
+    raise AuthError(code, message, payload, code=code)
   if code in API_CODES or 4000 < code < 5000:
-    raise ApiError(code, message, payload)
-  raise BadRequest(code, message, payload)
+    raise ApiError(code, message, payload, code=code)
+  raise BadRequest(code, message, payload, code=code)
 
 
 def decode(text: str | bytes) -> Any:
