@@ -39,9 +39,9 @@ class GatewaySocket(SerialReplies[str | bytes], Socket):
     self.replies.put_nowait(msg)
 
   async def send(self, msg: object):
-    """Write one JSON frame."""
+    """Write one JSON frame; a `str` is JSON already serialized, sent as is."""
     ws = await self.ws
-    await ws.send(json.dumps(msg))
+    await ws.send(msg if isinstance(msg, str) else json.dumps(msg))
 
   async def call(self, msg: Any) -> str | bytes:
     """Send one request and return its raw reply frame.

@@ -16,6 +16,7 @@ from types import UnionType
 from typed_core.validation import validator
 
 from ..signing import SignKind
+from ..withdrawal import SignedWithdrawal, WithdrawalKind
 from .wire import SubaccountField, dump_request
 
 T = TypeVar('T')
@@ -76,6 +77,28 @@ class EngineClient(Protocol):
       transport: Send over REST or the gateway WebSocket.
       validator: Response validator.
       validate: Per-call override of response validation.
+    """
+    ...
+
+  def sign_withdrawal(
+    self, kind: WithdrawalKind, values: dict[str, Any]
+  ) -> SignedWithdrawal:
+    """Sign one withdrawal execute without sending anything.
+
+    Args:
+      kind: The execute.
+      values: Its wire values; `tx.nonce` must be set.
+    """
+    ...
+
+  async def send_withdrawal(
+    self, signed: SignedWithdrawal, *, transport: Transport = 'http'
+  ) -> Any:
+    """Send a signed withdrawal unchanged; return its unwrapped result.
+
+    Args:
+      signed: The signed withdrawal.
+      transport: Send over REST or the gateway WebSocket.
     """
     ...
 

@@ -13,7 +13,8 @@ from ..envelope import decode, unwrap_engine
 from ..exc import AuthError, BadRequest, LogicError, ValidationError
 from ..endpoint.wire import SubaccountField
 from ..signing import SignKind, Signer, with_default_subaccount, needs_tx_nonce, prepare
-from .http import post_json
+from ..withdrawal import SignedWithdrawal, WithdrawalKind, sign_withdrawal
+from .http import post_json, post_payload
 from .ws import GatewaySocket
 
 T = TypeVar('T')
@@ -97,6 +98,8 @@ class EngineTransport(EngineClient):
       result = await self.send(
         name, values, kind=kind, frame=frame, transport=transport
       )
+    elif sign in ('withdraw_collateral', 'withdraw_collateral_v2'):
+      result = await self.withdraw(sign, values, transport=transport)
     else:
       signer = self.require_signer(name)
       if needs_tx_nonce(sign, values):
@@ -113,6 +116,44 @@ class EngineTransport(EngineClient):
     if validator is not None and self.should_validate(validate):
       return validator.python(result)
     return result
+
+  async def withdraw(
+    self, kind: WithdrawalKind, values: dict[str, Any], *, transport: Transport
+  ) -> Any:
+    """Sign and send one withdrawal through `sign_withdrawal` and `send_withdrawal`, so a
+    one-call withdrawal sends exactly what signing it alone would. A missing `tx.nonce` is
+    fetched under `tx_lock`, held until the reply."""
+    if not needs_tx_nonce(kind, values):
+      return await self.send_withdrawal(
+        self.sign_withdrawal(kind, values), transport=transport
+      )
+    async with self.tx_lock:
+      tx = values.get('tx')
+      if not isinstance(tx, dict):
+        raise BadRequest(f'{kind}.tx is required')
+      values = {**values, 'tx': {**tx, 'nonce': await self.next_tx_nonce()}}
+      return await self.send_withdrawal(
+        self.sign_withdrawal(kind, values), transport=transport
+      )
+
+  def sign_withdrawal(
+    self, kind: WithdrawalKind, values: dict[str, Any]
+  ) -> SignedWithdrawal:
+    """Sign one withdrawal execute without sending it; see `EngineClient.sign_withdrawal`.
+
+    Raises:
+      AuthError: The client was built with `public=True`.
+      BadRequest: `tx.nonce` is missing, or a signed field is invalid.
+    """
+    return sign_withdrawal(kind, values, self.require_signer(kind))
+
+  async def send_withdrawal(
+    self, signed: SignedWithdrawal, *, transport: Transport = 'http'
+  ) -> Any:
+    """Send a signed withdrawal's `payload` unchanged and return its unwrapped result."""
+    return await self.dispatch(
+      signed.kind, signed.payload, kind='execute', transport=transport
+    )
 
   async def next_tx_nonce(self) -> str:
     """The wallet's next sequential `tx_nonce`, from the gateway's `nonces` query.
@@ -138,7 +179,21 @@ class EngineTransport(EngineClient):
     transport: Transport = 'http',
   ) -> Any:
     """Send one ready body and return its unwrapped result (unvalidated)."""
-    payload = wire_frame(name, values, kind)
+    return await self.dispatch(
+      name, wire_frame(name, values, kind), kind=kind, frame=frame, transport=transport
+    )
+
+  async def dispatch(
+    self,
+    name: str,
+    payload: dict[str, Any] | str,
+    *,
+    kind: Kind,
+    frame: bool = False,
+    transport: Transport = 'http',
+  ) -> Any:
+    """Send one wire frame, a dict or JSON already serialized (sent byte for byte), and
+    return its unwrapped result (unvalidated)."""
     if transport == 'ws':
       if self.socket is None:
         raise LogicError(f'{name}: this service has no WebSocket transport')
@@ -149,5 +204,9 @@ class EngineTransport(EngineClient):
       ):  # a plain-text rejection: the frame did not parse as a request
         raise BadRequest(raw if isinstance(raw, str) else raw.decode(errors='replace'))
       return unwrap_engine(decoded, frame=frame, echo_id=kind == 'execute')
-    decoded = await post_json(self.http, self.base_url + PATHS[kind], payload)
+    url = self.base_url + PATHS[kind]
+    if isinstance(payload, str):
+      decoded = await post_payload(self.http, url, payload)
+    else:
+      decoded = await post_json(self.http, url, payload)
     return unwrap_engine(decoded, frame=frame, echo_id=kind == 'execute')

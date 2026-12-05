@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "typed-nado"
-version = "0.1.1"
+version = "0.2.0"
 authors = [
   {name="Marcel Claramunt", email="marcel@tribulnation.com"}
 ]
@@ -18,7 +18,7 @@ classifiers = [
   "Typing :: Typed",
 ]
 dependencies = [
-  "typed-core>=0.14", "lazy-loader", "eth-account>=0.13", "httpx>=0.26", "pydantic>=2.7",
+  "typed-core>=0.16.0", "lazy-loader", "eth-account>=0.13", "httpx>=0.26", "pydantic>=2.7",
 ]
 requires-python = ">=3.10"
 readme = {file="README.md", content-type="text/markdown"}

@@ -32,6 +32,24 @@ async def post_json(
   return check_http(response)
 
 
+async def post_payload(http: HttpClient, url: str, payload: str) -> Any:
+  """`POST` JSON already serialized, byte for byte, and return the decoded response,
+  raising on an unusable status.
+
+  Args:
+    http: The shared HTTP client.
+    url: Full URL.
+    payload: The JSON text to send.
+  """
+  response = await http.request(
+    'POST',
+    url,
+    content=payload.encode(),
+    headers={**HEADERS, 'Content-Type': 'application/json'},
+  )
+  return check_http(response)
+
+
 async def get_json(
   http: HttpClient, url: str, params: Mapping[str, Any] | None = None
 ) -> Any:

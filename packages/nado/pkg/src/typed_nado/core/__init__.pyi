@@ -27,7 +27,9 @@ from .networks import Network, NetworkProfile, NETWORKS
 from .auth import Credentials, subaccount_bytes32
 from .signing import Signer, SignKind, order_verifying_contract
 from .appendix import order_appendix, OrderType, AppendixTrigger
+from .withdrawal import SignedWithdrawal, WithdrawalKind
 from .endpoint.engine import EngineEndpoint
+from .endpoint.gateway import GatewayEndpoint
 from .endpoint.indexer import IndexerEndpoint
 from .endpoint.rest import RestEndpoint
 from .endpoint.stream import StreamEndpoint
@@ -65,7 +67,10 @@ __all__ = [
   'order_appendix',
   'OrderType',
   'AppendixTrigger',
+  'SignedWithdrawal',
+  'WithdrawalKind',
   'EngineEndpoint',
+  'GatewayEndpoint',
   'IndexerEndpoint',
   'RestEndpoint',
   'StreamEndpoint',
