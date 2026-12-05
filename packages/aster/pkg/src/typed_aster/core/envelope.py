@@ -44,7 +44,8 @@ def raise_error(status: int, payload: Any):
 
   Args:
     status: The HTTP status.
-    payload: The decoded body — `{code, msg}` when Aster provided one.
+    payload: The decoded body — `{code, msg}` when Aster provided one. Its `code` becomes
+      the exception's `code`.
 
   Raises:
     AuthError: An authentication `code` or `-1000` message, or status `401`.
@@ -61,12 +62,12 @@ def raise_error(status: int, payload: Any):
     or status == 401
     or (code == -1000 and any(m in msg for m in AUTH_MESSAGES))
   ):
-    raise AuthError(status, payload)
+    raise AuthError(status, payload, code=code)
   if code in RATE_LIMIT_CODES or status in (403, 418, 429):
-    raise RateLimited(status, payload)
+    raise RateLimited(status, payload, code=code)
   if 400 <= status < 500:
-    raise BadRequest(status, payload)
-  raise ApiError(status, payload)
+    raise BadRequest(status, payload, code=code)
+  raise ApiError(status, payload, code=code)
 
 
 def is_error(payload: Any) -> bool:

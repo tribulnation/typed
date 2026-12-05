@@ -17,6 +17,7 @@ from .types import (
   TimestampNanos,
   timestamp_nanos,
 )
+from .withdrawal import SignedWithdrawal
 
 __all__ = [
   'without_listen_key',
@@ -34,4 +35,5 @@ __all__ = [
   'timestamp_micros',
   'TimestampNanos',
   'timestamp_nanos',
+  'SignedWithdrawal',
 ]
