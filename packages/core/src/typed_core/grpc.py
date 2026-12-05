@@ -42,10 +42,16 @@ TRANSPORT_ERRORS = (ProtocolError, StreamTerminatedError, ConnectionError, Timeo
 def grpc_error(exc: GRPCError) -> Error:
   """Return the typed_core error for a grpclib `GRPCError`, by its status.
 
+  An `ApiError` carries the status name as its `code` (`"NOT_FOUND"`,
+  `"INVALID_ARGUMENT"`, ...), so a lookup that found nothing can be told apart from a
+  malformed request although both raise `BadRequest`.
+
   Args:
     exc: The error a gRPC call raised.
   """
   error = GRPC_STATUS_ERRORS.get(exc.status, ApiError)
+  if issubclass(error, ApiError):
+    return error(str(exc), code=exc.status.name)
   return error(str(exc))
 
 @contextmanager

@@ -16,7 +16,19 @@ class ValidationError(Error):
     return super().__str__()
 
 class ApiError(Error):
-  """Error returned by the API."""
+  """Error returned by the API.
+
+  `code` is the venue's own machine-readable error code when its reply carries one (an
+  integer such as `-2010`, or a string such as `"INSUFFICIENT_BALANCE"`), exactly as the
+  venue sent it; `None` when it sent none. The message keeps the full reply as before.
+  """
+  code: int | str | None
+  """The venue's error code, as sent, or `None`."""
+
+  def __init__(self, *args, code: int | str | None = None):
+    super().__init__(*args)
+    self.code = code
+
   def __str__(self):
     return super().__str__()
 
