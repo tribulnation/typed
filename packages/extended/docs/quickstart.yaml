@@ -34,11 +34,12 @@ how_tos:
       Markets, prices, order books, trades and candles. Public, no credentials needed — see
       [Fetch market data](/typed/extended/how-to/fetch-market-data).
     code: |
-      markets = await client.info.markets(['BTC-USD'])  # market config and trading rules
-      stats = await client.info.market_stats('BTC-USD')  # last, mark, index price, funding
-      book = await client.info.orderbook('BTC-USD')  # order book
-      trades = await client.info.trades('BTC-USD')  # recent trades
-      candles = await client.info.candles('BTC-USD', candle_type='trades', interval='PT1H', limit=24)  # candles
+      async with Extended.new(public=True) as client:
+        markets = await client.info.markets(['BTC-USD'])  # market config and trading rules
+        stats = await client.info.market_stats('BTC-USD')  # last, mark, index price, funding
+        book = await client.info.orderbook('BTC-USD')  # order book
+        trades = await client.info.trades('BTC-USD')  # recent trades
+        candles = await client.info.candles('BTC-USD', candle_type='trades', interval='PT1H', limit=24)  # candles
 
   - title: Listen to live streams
     body: >-

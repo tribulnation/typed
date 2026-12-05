@@ -2,7 +2,7 @@
 from decimal import Decimal
 from typed_core.decimals import PlainDecimal
 from typing_extensions import NotRequired, TypedDict
-from typed_extended.core.endpoint.rpc import RpcEndpoint
+from typed_extended.core.endpoint.funds import FundsEndpoint
 
 
 class BridgeQuote(TypedDict):
@@ -27,7 +27,7 @@ class Request(TypedDict):
   """Symbol of the bridged asset; must be bridge-supported (else AssetIsNotSupported)."""
 
 
-class BridgeQuoteEndpoint(RpcEndpoint):
+class BridgeQuoteEndpoint(FundsEndpoint):
   """Get a bridge quote (id and fee) for an EVM deposit (from the EVM chain to `STRK`) or withdrawal (from `STRK` to the EVM chain). Commit it with `commit_quote` to use it."""
 
   async def bridge_quote(

@@ -16,6 +16,7 @@ from types import UnionType
 from typed_core.validation import validator
 
 from ..envelope import EnvelopeMode, NotFound
+from ..signing import SignedWithdrawal
 from .wire import dump_request, fill_path
 
 T = TypeVar('T')
@@ -79,6 +80,30 @@ class RpcClient(Protocol):
       sign: Build and attach this Stark settlement to `json` first.
       envelope: What the successful envelope unwraps to (`core.envelope.EnvelopeMode`).
       not_found: What a bodiless `404` returns instead of raising (`core.envelope.NotFound`).
+      validator: Response validator.
+      validate: Per-call override of response validation.
+    """
+    ...
+
+  async def sign_withdrawal(self, body: Mapping[str, Any]) -> SignedWithdrawal:
+    """Complete and sign a withdrawal body without sending it.
+
+    Args:
+      body: The withdrawal's JSON body fields, before its settlement is attached.
+    """
+    ...
+
+  async def send_withdrawal(
+    self,
+    signed: SignedWithdrawal,
+    *,
+    validator: validator[T] | None = None,
+    validate: bool | None = None,
+  ) -> T:
+    """Send a signed withdrawal's body unchanged, with the API key, then unwrap and validate.
+
+    Args:
+      signed: The signed withdrawal.
       validator: Response validator.
       validate: Per-call override of response validation.
     """

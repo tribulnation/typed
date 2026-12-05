@@ -22,7 +22,7 @@
   <a href="https://tribulnation.com/typed/extended">
     <img src="https://img.shields.io/badge/docs-live-black" alt="Docs">
   </a>
-  <a href="LICENSE">
+  <a href="https://github.com/tribulnation/typed/blob/main/packages/extended/LICENSE">
     <img src="https://img.shields.io/pypi/l/typed-extended.svg" alt="License">
   </a>
 </p>
@@ -35,11 +35,16 @@
 ---
 
 ```python
+import asyncio
+
 from typed_extended import Extended
 
-async with Extended.new(public=True) as client:
-  stats = await client.info.market_stats('BTC-USD')
-  print(stats['lastPrice'], stats['markPrice'], stats['fundingRate'])
+async def main():
+  async with Extended.new(public=True) as client:
+    stats = await client.info.market_stats('BTC-USD')
+    print(stats['lastPrice'], stats['markPrice'], stats['fundingRate'])
+
+asyncio.run(main())
 ```
 
 ## Why Typed Extended?
@@ -87,4 +92,4 @@ Typed Extended follows the principles outlined in [this blog post](https://tribu
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT — see [LICENSE](https://github.com/tribulnation/typed/blob/main/packages/extended/LICENSE).

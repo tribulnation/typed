@@ -11,6 +11,7 @@ from .core import (
   Network,
   StarkAccount,
   StarknetDomain,
+  SignedWithdrawal,
 )
 
 __all__ = [
@@ -26,4 +27,5 @@ __all__ = [
   'Network',
   'StarkAccount',
   'StarknetDomain',
+  'SignedWithdrawal',
 ]

@@ -21,6 +21,7 @@ from .types import (
 from .networks import Network, NetworkProfile, NETWORKS
 from .stark.messages import StarknetDomain
 from .stark.settlement import StarkAccount
+from .signing import SignedWithdrawal
 
 __all__ = [
   'Error',
@@ -44,4 +45,5 @@ __all__ = [
   'NETWORKS',
   'StarknetDomain',
   'StarkAccount',
+  'SignedWithdrawal',
 ]
