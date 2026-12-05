@@ -369,8 +369,8 @@ class Fill(TypedDict):
   """Side: `B` = bid/buy, `A` = ask/sell."""
   time: TimestampMillis
   """Fill time."""
-  startPosition: Decimal
-  """Position size before the fill."""
+  startPosition: NotRequired[Decimal]
+  """Position size before the fill. Absent from `info.user_fills` / `info.user_fills_by_time` on mainnet and testnet when checked 2026-12-04 (last seen there 2026-10-20); the `userFills` push still carried it when last recorded (2026-10-21)."""
   dir: str
   """Direction, e.g. `Open Long`, `Close Short` (no closed set is documented)."""
   closedPnl: Decimal
