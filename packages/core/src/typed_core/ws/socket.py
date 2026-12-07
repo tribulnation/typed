@@ -1,11 +1,13 @@
-from typing_extensions import Awaitable, Mapping, TypeVar
+from typing_extensions import Any, Awaitable, Mapping, TypeVar
 from abc import ABC, abstractmethod
 import asyncio
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 from datetime import timedelta
+from functools import cache
 import inspect
 import logging
+import ssl
 import websockets
 
 from typed_core.exceptions import NetworkError
@@ -41,6 +43,26 @@ class Context:
           return exc
         return RuntimeError(f'{name} task ended unexpectedly')
     return NetworkError('WebSocket connection closed')
+
+@cache
+def tls_context() -> ssl.SSLContext:
+  """The TLS context every `wss://` connect shares.
+
+  `websockets.connect` builds a fresh default context per connect when given none, and
+  loading the system trust store takes 15-21 ms of event-loop time each time: a burst of
+  reconnects stalls everything else on the loop. One context, built on first use, is
+  safe to share across connections.
+  """
+  return ssl.create_default_context()
+
+def tls_kwargs(url: str) -> 'dict[str, Any]':
+  """The `ssl` argument for connecting to `url`: the shared context for `wss://`.
+
+  A `ws://` URL gets no `ssl` argument at all rather than `ssl=None`: websockets keeps the
+  arguments across redirects, and an explicit `ssl=None` makes a `ws://` to `wss://`
+  redirect fail with a `ValueError` instead of setting up TLS.
+  """
+  return {'ssl': tls_context()} if url.lower().startswith('wss://') else {}
 
 BOUND: 'ContextVar[tuple[Socket, Context] | None]' = ContextVar('typed_core.ws.bound', default=None)
 """The socket and connection that the work started by `Socket.wait` runs on.
@@ -238,7 +260,7 @@ class Socket(ABC):
       try:
         return await websockets.connect(
           self.url, additional_headers=self.headers, open_timeout=self.timeout.total_seconds(),
-          max_size=self.max_size,
+          max_size=self.max_size, **tls_kwargs(self.url),
         )
       except (websockets.exceptions.WebSocketException, OSError, EOFError, TimeoutError) as e:
         raise NetworkError(f'Failed to connect to {self.url}') from e
