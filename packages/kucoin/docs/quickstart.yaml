@@ -41,10 +41,11 @@ how_tos:
   - title: Fetch market data
     body: Order books, candles, tickers, trades — all public, no credentials needed.
     code: |
-      ticker = await client.spot.ticker(symbol='BTC-USDT')                          # ticker
-      book = await client.spot.part_orderbook('20', symbol='BTC-USDT')              # order book
-      candles = await client.spot.klines(symbol='BTC-USDT', type='1hour')           # candles
-      symbols = await client.spot.all_symbols()                                     # tradeable symbols
+      async with KuCoin.new(public=True) as client:
+        ticker = await client.spot.ticker(symbol='BTC-USDT')                          # ticker
+        book = await client.spot.part_orderbook('20', symbol='BTC-USDT')              # order book
+        candles = await client.spot.klines(symbol='BTC-USDT', type='1hour')           # candles
+        symbols = await client.spot.all_symbols()                                     # tradeable symbols
 
   - title: Listen to streams
     body: >-

@@ -25,14 +25,15 @@ from dataclasses import dataclass
 from contextlib import AsyncExitStack
 
 from .auth import Credentials, resolve_credentials
+from .transport.hosts import Hosts, resolve_hosts, routed
 from .transport.http import (
   BROKER_API_URL,
   DEFAULT_API_URL,
   FUTURES_API_URL,
   HttpRpcClient,
 )
-from .transport.trade_ws import TradeSocketClient
-from .transport.uta_ws import UtaStreamClient
+from .transport.trade_ws import TRADE_WS_URL, TradeSocketClient
+from .transport.uta_ws import UTA_PRIVATE_WS_URL, UtaStreamClient
 from .transport.ws import SocketStreamClient
 
 
@@ -126,6 +127,7 @@ class KuCoinBase:
     public: bool = False,
     validate: bool = True,
     http: HttpClient | None = None,
+    hosts: Hosts | None = None,
   ) -> Self:
     """Create a KuCoin client.
 
@@ -151,10 +153,14 @@ class KuCoinBase:
       public: Build a credential-free client instead of requiring credentials.
       validate: Validate responses/pushed payloads by default.
       http: HTTP transport override; closed when this client exits.
+      hosts: Dedicated hostnames (e.g. a colocation setup) per connection, in place of
+        the public ones; read from `KUCOIN_HOSTS` (`connection=hostname,...`) when
+        omitted, none when that is unset too.
 
     Raises:
       AuthError: `public` is false and any credential was not passed or found in the
         environment.
+      ValueError: `hosts` or `KUCOIN_HOSTS` names an unknown connection.
 
     References:
       - [KuCoin API docs](https://www.kucoin.com/docs-new)
@@ -162,21 +168,22 @@ class KuCoinBase:
     credentials = resolve_credentials(
       api_key, api_secret, api_passphrase, public=public
     )
+    hosts = resolve_hosts(hosts)
     default_client = HttpRpcClient(
       http=http if http is not None else HttpClient(),
-      base_url=DEFAULT_API_URL,
+      base_url=routed(DEFAULT_API_URL, hosts.get('rest')),
       credentials=credentials,
       validate=validate,
     )
     futures_rest_client = HttpRpcClient(
       http=http if http is not None else HttpClient(),
-      base_url=FUTURES_API_URL,
+      base_url=routed(FUTURES_API_URL, hosts.get('futures_rest')),
       credentials=credentials,
       validate=validate,
     )
     broker_client = HttpRpcClient(
       http=http if http is not None else HttpClient(),
-      base_url=BROKER_API_URL,
+      base_url=routed(BROKER_API_URL, hosts.get('broker_rest')),
       credentials=credentials,
       validate=validate,
     )
@@ -185,20 +192,30 @@ class KuCoinBase:
       bullet=default_client,
       private=private,
       validate=validate,
+      host=hosts.get('spot_ws'),
     )
     futures_stream_client = SocketStreamClient.new(
       bullet=futures_rest_client,
       private=private,
       validate=validate,
+      host=hosts.get('futures_ws'),
     )
     uta_private_stream_client = UtaStreamClient.new(
-      credentials=credentials, validate=validate
+      credentials=credentials,
+      validate=validate,
+      url=routed(UTA_PRIVATE_WS_URL, hosts.get('uta_private_ws')),
     )
     trade_ws_client = TradeSocketClient.new(
-      mode='classic', credentials=credentials, validate=validate
+      mode='classic',
+      credentials=credentials,
+      validate=validate,
+      url=routed(TRADE_WS_URL, hosts.get('trade_ws')),
     )
     uta_trade_ws_client = TradeSocketClient.new(
-      mode='uta', credentials=credentials, validate=validate
+      mode='uta',
+      credentials=credentials,
+      validate=validate,
+      url=routed(TRADE_WS_URL, hosts.get('uta_trade_ws')),
     )
     return cls(
       default_client=default_client,
