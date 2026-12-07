@@ -12,6 +12,21 @@ skipped entirely for a `KuCoin.new(public=True)` client. None are read from anyw
 the environment or the constructor call — keep them in an untracked `.env` file or your
 process's own secret store.
 
+## Dedicated Hosts
+
+| Variable | Description |
+| --- | --- |
+| `KUCOIN_HOSTS` | Hostnames KuCoin assigned your account (e.g. a colocation setup) in place of the public ones, as comma-separated `connection=hostname` pairs. |
+
+Connections: `rest` (`api.kucoin.com`, Classic and UTA REST), `futures_rest`
+(`api-futures.kucoin.com`), `broker_rest` (`api-broker.kucoin.com`), `spot_ws` and
+`futures_ws` (the Classic Spot/Margin and Futures WebSockets: the host the bullet token
+names is replaced, its path and token kept), `uta_private_ws` (`wsapi-push.kucoin.com`),
+`trade_ws` and `uta_trade_ws` (Classic and UTA order entry, both `wsapi.kucoin.com`
+publicly). Connections left out keep the public host. The constructor's `hosts` argument
+(`KuCoin.new(hosts={'futures_rest': '...'})`) takes precedence; an unknown connection name
+is a `ValueError`.
+
 ## HTTP Proxy Environment
 
 | Variable | Description |

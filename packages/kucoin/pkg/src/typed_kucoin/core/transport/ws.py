@@ -21,6 +21,7 @@ from typed_core.ws.streams import Streams, Subscription
 from ..endpoint.stream import StreamClient
 from ..auth import Credentials
 from .http import HttpRpcClient
+from .hosts import routed
 
 T = TypeVar('T')
 
@@ -134,6 +135,9 @@ class SocketConnection(Streams[Push, bool, Reply, Reply]):
   private: bool = field(default=False, kw_only=True)
   """Request a private bullet token, granting this connection access to private topics."""
   url: str = field(default='', kw_only=True)
+  host: str | None = field(default=None, kw_only=True)
+  """Hostname dialed in place of the one the bullet token names (a dedicated host, see
+  `hosts.Hosts`); None dials the token's own."""
   counter: int = field(default=0, init=False, repr=False)
   lock: asyncio.Lock = field(default_factory=asyncio.Lock, init=False, repr=False)
   replies: 'asyncio.Queue[Reply]' = field(
@@ -165,12 +169,14 @@ class SocketConnection(Streams[Push, bool, Reply, Reply]):
 
     Sets `url`/`ping_interval`/`timeout` from the token response before delegating to
     `typed_core.ws.Socket.force_open` — the response is authoritative, never a hardcoded
-    `wss://` host (`spec/discovery.md` §Domains).
+    `wss://` host (`spec/discovery.md` §Domains), unless `host` overrides its hostname
+    (path and token kept).
     """
     token = await fetch_bullet_token(self.bullet, private=self.private)
     server = token['instanceServers'][0]
     connect_id = self.next_id()
-    self.url = f'{server["endpoint"]}?token={token["token"]}&connectId={connect_id}'
+    endpoint = routed(server['endpoint'], self.host)
+    self.url = f'{endpoint}?token={token["token"]}&connectId={connect_id}'
     self.ping_interval = timedelta(milliseconds=server['pingInterval'])
     self.timeout = timedelta(milliseconds=server['pingTimeout'])
     return await super().force_open()
@@ -240,15 +246,19 @@ class SocketStreamClient(StreamClient):
     private: bool,
     validate: bool = True,
     timeout: timedelta = timedelta(seconds=10),
+    host: str | None = None,
   ) -> Self:
-    """Build one connection against an already-resolved bullet `HttpRpcClient`.
+    """Build one connection against an already-resolved bullet `HttpRpcClient`, dialing
+    `host` in place of the bullet token's hostname when given.
 
     Thin: no environment lookup, no region resolution — the root's `.new()` owns that,
     see `kucoin.main.KuCoin.new`. `ping_interval` is left at `Socket`'s default; the real
     value is server-declared and set fresh on every `SocketConnection.force_open`, not
     something a static parameter here could know ahead of connecting.
     """
-    conn = SocketConnection(url='', bullet=bullet, private=private, timeout=timeout)
+    conn = SocketConnection(
+      url='', bullet=bullet, private=private, timeout=timeout, host=host
+    )
     return cls(conn=conn, credentials=bullet.credentials, validate=validate)
 
   def should_validate(self, validate: bool | None = None) -> bool:

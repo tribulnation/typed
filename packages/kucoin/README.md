@@ -22,7 +22,7 @@
   <a href="https://tribulnation.com/typed/kucoin">
     <img src="https://img.shields.io/badge/docs-live-black" alt="Docs">
   </a>
-  <a href="LICENSE">
+  <a href="https://github.com/tribulnation/typed/blob/main/packages/kucoin/LICENSE">
     <img src="https://img.shields.io/pypi/l/typed-kucoin.svg" alt="License">
   </a>
 </p>
@@ -35,11 +35,16 @@
 ---
 
 ```python
+import asyncio
+
 from typed_kucoin import KuCoin
 
-async with KuCoin.new(public=True) as client:
-  ticker = await client.spot.ticker(symbol='BTC-USDT')
-  print(ticker['price'])
+async def main():
+  async with KuCoin.new(public=True) as client:
+    ticker = await client.spot.ticker(symbol='BTC-USDT')
+    print(ticker['price'])
+
+asyncio.run(main())
 ```
 
 ## Why Typed KuCoin?
@@ -91,4 +96,4 @@ Typed KuCoin follows the principles outlined in [this blog post](https://tribuln
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT — see [LICENSE](https://github.com/tribulnation/typed/blob/main/packages/kucoin/LICENSE).

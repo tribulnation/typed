@@ -339,7 +339,7 @@ class TradeSocketClient(TradeWsClient):
       credentials: The client's credentials; `None` for a public client, whose every
         call then raises `AuthError`.
       validate: Validate reply frames by default.
-      url: Host override, for tests; the mode's path is appended.
+      url: Host override (a dedicated host, or for tests); the mode's path is appended.
       timeout: Connect, handshake and reply timeout.
     """
     conn = TradeSocket(

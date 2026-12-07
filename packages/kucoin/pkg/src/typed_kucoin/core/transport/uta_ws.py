@@ -220,7 +220,7 @@ class UtaStreamClient(StreamClient):
       credentials: The client's credentials; `None` for a public client, whose every
         subscription then raises `AuthError`.
       validate: Validate pushed payloads by default.
-      url: Host override, for tests.
+      url: Host override (a dedicated host, or for tests).
       timeout: Connect and pong timeout.
     """
     conn = UtaPrivateConnection(
