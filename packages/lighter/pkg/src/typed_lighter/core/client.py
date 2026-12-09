@@ -169,10 +169,12 @@ class ClientBase:
       account_index: Account the credentials belong to (`{prefix}_ACCOUNT_INDEX`, where
         `{prefix}` is the network's: `LIGHTER` on mainnet, `LIGHTER_TESTNET`,
         `LIGHTER_ROBINHOOD`, `LIGHTER_ROBINHOOD_TESTNET`).
-      api_keys: API keys by slot index, for several keys at once: hex private keys, or any
-        `Signer` implementation (an HSM, a signing service, a compiled backend).
+      api_keys: API keys by slot index, for several keys at once: hex private keys (32-byte
+        ECDSA or 40-byte ECgFp5, told apart by length; slots may mix them), or any `Signer`
+        implementation (an HSM, a signing service, a compiled backend).
       api_key_index: Slot of a single API key (`{prefix}_API_KEY_INDEX`).
-      api_private_key: Private key of that single API key (`{prefix}_API_PRIVATE_KEY`).
+      api_private_key: Private key of that single API key, ECDSA or ECgFp5
+        (`{prefix}_API_PRIVATE_KEY`).
       eth_private_key: L1 wallet key, for the few L1-signed transactions
         (`{prefix}_ETH_PRIVATE_KEY`).
       auth_token: Read-only `ro:` token (or a pre-signed standard token), used when no API

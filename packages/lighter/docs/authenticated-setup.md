@@ -1,10 +1,24 @@
 # Authenticated Setup
 
 Lighter has no classic key/secret pair. An Ethereum wallet owns your Lighter account, but the
-client never signs with the wallet key. It signs with an **API key**: a Lighter-specific
-signing key (Schnorr over the ECgFp5 curve, not an Ethereum key) registered in one of your
-account's key slots, `4` to `254`. Every slot has its **own nonce**, which the client tracks
-for you.
+client never signs with the wallet key. It signs with an **API key**: a separate signing key
+registered in one of your account's key slots, `4` to `254`. Every slot has its **own
+nonce**, which the client tracks for you.
+
+An API key is one of two types, and the client tells them apart by the private key's length:
+
+- **ECDSA** (secp256k1): a 32-byte private key. New keys are ECDSA by default, and this is
+  the type to use.
+- **ECgFp5** (Schnorr over the ECgFp5 curve): a 40-byte private key. Lighter is deprecating
+  these after a transition period, with the cutoff announced in advance; existing keys keep
+  working until then. Lighter on Robinhood Chain (`network='robinhood'`) takes only this
+  type.
+
+> **Never use your Ethereum wallet's private key as an API key.** It is also a 32-byte
+> secp256k1 key, so it would load as an ECDSA API key: the host running the client would
+> then hold the key that owns your account and its funds, and every transaction would be
+> signed with it. An API key is always a separate key, generated for the purpose. The client
+> refuses an API key equal to the `eth_private_key` it is given.
 
 ## Create An API Key
 
@@ -56,7 +70,7 @@ LIGHTER_API_KEY_INDEX="4"
 LIGHTER_API_PRIVATE_KEY="0x...api-private-key"
 ```
 
-Paste the private key as the dialog shows it; the `0x` prefix is optional. Each network reads
+Paste the private key as the dialog shows it, of either type; the `0x` prefix is optional. Each network reads
 its own prefix, so testnet credentials are `LIGHTER_TESTNET_ACCOUNT_INDEX`,
 `LIGHTER_TESTNET_API_KEY_INDEX` and `LIGHTER_TESTNET_API_PRIVATE_KEY` (`LIGHTER_ROBINHOOD_*`
 for the robinhood networks, see [Networks](#networks)).
@@ -150,7 +164,7 @@ async with Lighter.new(api_keys={4: key.private_key}) as client:
   await client.tx.change_api_key(key.private_key, api_key_index=4)  # accepted, not yet executed
   for _ in range(30):  # wait until the sequencer has applied it
     registered = await client.api.account.keys.list(account_index=client.signer.account_index, api_key_index=4)
-    if any(k['public_key'] == key.public_key for k in registered['api_keys']):
+    if any(k['public_key'].lower() == key.listed_public_key.lower() for k in registered['api_keys']):
       break
     await asyncio.sleep(1)
 ```
@@ -160,6 +174,11 @@ as executed: until the sequencer applies it, `keys.list` still shows the slot's 
 key (or none), and a transaction signed with the new key fails. The loop above waits for
 the new key to show up. Store `key.private_key` as `LIGHTER_API_PRIVATE_KEY` and `4` as
 `LIGHTER_API_KEY_INDEX`.
+
+`generate_api_key()` makes an ECDSA key, and `change_api_key` registers it with Lighter's
+ECDSA key change (tx type 54); an ECgFp5 key, from `generate_api_key('ecgfp5')`, goes
+through the original key change (tx type 8). `client.signer.generate_api_key()` picks
+ECgFp5 on the Robinhood Chain network, which refuses ECDSA keys.
 
 A client with a working key registers more keys, or replaces one, the same way; the slot
 being registered does not need to be configured on the client:
@@ -173,7 +192,12 @@ async with Lighter.new() as client:  # an API key, plus LIGHTER_ETH_PRIVATE_KEY
   await client.tx.change_api_key(extra.private_key, api_key_index=5)
 ```
 
-Several keys at once spread transactions round-robin across their nonces:
+Registering a key of the other type in a slot replaces the slot's key (moving a slot from
+ECgFp5 to ECDSA is just `change_api_key` with an ECDSA key). Any restrictions set on the old
+key do not carry over: set them again for the new one.
+
+Several keys at once spread transactions round-robin across their nonces, and they may mix
+types:
 
 ```python
 import os
@@ -188,9 +212,18 @@ client = Lighter.new(
 
 ### Key Formats
 
-`private_key` is `0x`-prefixed hex, as Lighter's own tools print it, and `public_key` is bare
-lowercase hex, exactly as `keys.list` reports it, so the two compare equal as they are. Both
-arguments and environment variables accept a private key with or without `0x`.
+A generated `ApiKeyPair` prints its keys as Lighter's own tools do:
+
+| Type | `private_key` | `public_key` | `keys.list` reports |
+|---|---|---|---|
+| ECDSA | 32 bytes, `0x` hex | the 33-byte compressed key, `0x` hex | `key_type` `1`, and the key's `0x` address in place of the public key |
+| ECgFp5 | 40 bytes, `0x` hex | 40 bytes, bare lowercase hex | `key_type` `0`, and the public key as is |
+
+`key.listed_public_key` is what `keys.list` reports for the key in either case (for ECDSA,
+the address, derived from the public key). Compare the two case-insensitively, as an
+address's checksum casing is not part of its value. `key.public_key` matches `keys.list`
+only for an ECgFp5 key. Both arguments and environment variables accept a private key with
+or without `0x`.
 
 ### Auth Tokens
 

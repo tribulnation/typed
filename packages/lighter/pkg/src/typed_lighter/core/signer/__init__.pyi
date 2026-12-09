@@ -1,4 +1,12 @@
-from .key import Signer, PythonSigner, ApiKeyPair, generate_api_key
+from .key import (
+  Signer,
+  PythonSigner,
+  EcdsaSigner,
+  KeyType,
+  ApiKeyPair,
+  generate_api_key,
+  signer_from_hex,
+)
 from .txs import TX_TYPES
 from .txs.base import SignedTx, Attributes, L2Tx
 from .account import (
@@ -19,8 +27,11 @@ from .l1 import eth_sign, l1_sign
 __all__ = [
   'Signer',
   'PythonSigner',
+  'EcdsaSigner',
+  'KeyType',
   'ApiKeyPair',
   'generate_api_key',
+  'signer_from_hex',
   'SignedTx',
   'Attributes',
   'L2Tx',

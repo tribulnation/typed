@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "typed-lighter"
-version = "0.3.2"
+version = "0.4.0"
 authors = [
   {name="Marcel Claramunt", email="marcel@tribulnation.com"}
 ]
@@ -17,11 +17,15 @@ classifiers = [
   "Programming Language :: Python :: 3",
   "Programming Language :: Python :: 3.10",
   "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
   "Typing :: Typed",
 ]
 dependencies = [
   "typed-core>=0.9.2", "lazy-loader", "httpx", "pydantic", "websockets",
-  "eth-account>=0.13",
+  "eth-account>=0.13", "eth-keys>=0.4", "eth-utils>=2",
+  "coincurve>=20; python_version < '3.14'",
 ]
 
 [tool.setuptools.package-data]

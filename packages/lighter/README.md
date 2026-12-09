@@ -22,7 +22,7 @@
   <a href="https://tribulnation.com/typed/lighter">
     <img src="https://img.shields.io/badge/docs-live-black" alt="Docs">
   </a>
-  <a href="LICENSE">
+  <a href="https://github.com/tribulnation/typed/blob/main/packages/lighter/LICENSE">
     <img src="https://img.shields.io/pypi/l/typed-lighter.svg" alt="License">
   </a>
 </p>
@@ -35,12 +35,17 @@
 ---
 
 ```python
+import asyncio
+
 from typed_lighter import Lighter
 
-async with Lighter.new(public=True) as client:
-  books = await client.api.markets.order_books(filter='perp')
-  for book in books['order_books'][:5]:
-    print(book['market_id'], book['symbol'], book['supported_price_decimals'])
+async def main():
+  async with Lighter.new(public=True) as client:
+    books = await client.api.markets.order_books(filter='perp')
+    for book in books['order_books'][:5]:
+      print(book['market_id'], book['symbol'], book['supported_price_decimals'])
+
+asyncio.run(main())
 ```
 
 [Lighter](https://apidocs.lighter.xyz/) is a perpetuals and spot order book running on its own
@@ -63,13 +68,18 @@ process. Transactions go over HTTP or over the shared WebSocket connection, chos
 ## Authenticated Quick Start
 
 ```python
+import asyncio
+
 from typed_lighter import Lighter
 
-async with Lighter.new() as client:  # reads LIGHTER_ACCOUNT_INDEX, LIGHTER_API_KEY_INDEX, LIGHTER_API_PRIVATE_KEY
-  account = client.signer.account_index
-  orders = await client.api.account.orders.active(account_index=account)
-  for order in orders['orders']:
-    print(order['market_index'], order['order_index'], order['price'], order['status'])
+async def main():
+  async with Lighter.new() as client:  # reads LIGHTER_ACCOUNT_INDEX, LIGHTER_API_KEY_INDEX, LIGHTER_API_PRIVATE_KEY
+    account = client.signer.account_index
+    orders = await client.api.account.orders.active(account_index=account)
+    for order in orders['orders']:
+      print(order['market_index'], order['order_index'], order['price'], order['status'])
+
+asyncio.run(main())
 ```
 
 Create the API key on Lighter's [API keys page](https://app.lighter.xyz/apikeys): connect
@@ -119,4 +129,4 @@ Typed Lighter follows the principles outlined in [this blog post](https://tribul
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT — see [LICENSE](https://github.com/tribulnation/typed/blob/main/packages/lighter/LICENSE).

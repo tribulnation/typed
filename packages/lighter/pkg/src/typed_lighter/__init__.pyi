@@ -11,7 +11,14 @@ from .core import (
   error_code,
   Network,
 )
-from .core.signer import Signer, PythonSigner, SignedTx, AccountSigner
+from .core.signer import (
+  Signer,
+  PythonSigner,
+  EcdsaSigner,
+  KeyType,
+  SignedTx,
+  AccountSigner,
+)
 from .scaling import Scaler, Rounding
 
 __all__ = [
@@ -29,6 +36,8 @@ __all__ = [
   'Signer',
   'SignedTx',
   'PythonSigner',
+  'EcdsaSigner',
+  'KeyType',
   'AccountSigner',
   'Scaler',
   'Rounding',

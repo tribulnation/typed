@@ -6,7 +6,7 @@ from typed_lighter.tx.core import TxCore
 
 class Request(TypedDict):
   api_private_key: str
-  """Private key of the new API key, 40 bytes of hex (`0x` optional), e.g. from `client.signer.generate_api_key()`. It signs the registration locally and is never sent."""
+  """Private key of the new API key: 32 bytes of hex for an ECDSA key (recommended; Lighter is deprecating ECgFp5 keys) or 40 bytes for an ECgFp5 key, `0x` optional, e.g. from `client.signer.generate_api_key()`. It signs the registration locally and is never sent."""
   api_key_index: int
   """Slot being (re-)registered. The nonce is this slot's own (`0` for a slot never used before)."""
   nonce: NotRequired[int]
@@ -14,7 +14,7 @@ class Request(TypedDict):
 
 
 class ChangeApiKey(TxCore):
-  """Register a new API key in a slot (`L2ChangePubKey`, tx type 8): the new private key signs the registration locally (only its public key goes on the wire), the L1 wallet authorizes it, and it is submitted over HTTP `sendTx` or WebSocket `jsonapi/sendtx`. The slot needs no configured key: the client only needs the L1 wallet key and one configured API key (any slot, the new one included) to build it with."""
+  """Register a new API key in a slot: the new private key signs the registration locally (only its public key goes on the wire), the L1 wallet authorizes it, and it is submitted over HTTP `sendTx` or WebSocket `jsonapi/sendtx`. The key's type picks the transaction: `L2ChangeECDSAPubKey` (tx type 54) for a 32-byte ECDSA key, `L2ChangePubKey` (tx type 8) for a 40-byte ECgFp5 key. Registering a key of the other type replaces the slot's key and drops its restrictions. The slot needs no configured key: the client only needs the L1 wallet key and one configured API key (any slot, the new one included) to build it with."""
 
   async def change_api_key(
     self,
@@ -25,10 +25,10 @@ class ChangeApiKey(TxCore):
     validate: bool | None = None,
     transport: Literal['http', 'ws'] = 'http',
   ) -> SendTxResponse:
-    """Register a new API key in a slot (`L2ChangePubKey`, tx type 8): the new private key signs the registration locally (only its public key goes on the wire), the L1 wallet authorizes it, and it is submitted over HTTP `sendTx` or WebSocket `jsonapi/sendtx`. The slot needs no configured key: the client only needs the L1 wallet key and one configured API key (any slot, the new one included) to build it with.
+    """Register a new API key in a slot: the new private key signs the registration locally (only its public key goes on the wire), the L1 wallet authorizes it, and it is submitted over HTTP `sendTx` or WebSocket `jsonapi/sendtx`. The key's type picks the transaction: `L2ChangeECDSAPubKey` (tx type 54) for a 32-byte ECDSA key, `L2ChangePubKey` (tx type 8) for a 40-byte ECgFp5 key. Registering a key of the other type replaces the slot's key and drops its restrictions. The slot needs no configured key: the client only needs the L1 wallet key and one configured API key (any slot, the new one included) to build it with.
 
     Args:
-      api_private_key: Private key of the new API key, 40 bytes of hex (`0x` optional), e.g. from `client.signer.generate_api_key()`. It signs the registration locally and is never sent.
+      api_private_key: Private key of the new API key: 32 bytes of hex for an ECDSA key (recommended; Lighter is deprecating ECgFp5 keys) or 40 bytes for an ECgFp5 key, `0x` optional, e.g. from `client.signer.generate_api_key()`. It signs the registration locally and is never sent.
       api_key_index: Slot being (re-)registered. The nonce is this slot's own (`0` for a slot never used before).
       nonce: Explicit nonce of `api_key_index`'s slot, bypassing the client's nonce manager.
       validate: Override this call's response validation; falls back to the client-level default when omitted.

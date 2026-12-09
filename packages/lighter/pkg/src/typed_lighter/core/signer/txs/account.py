@@ -1,14 +1,19 @@
-"""Account transactions: change API key (8), create sub-account (9), update leverage (20),
-update margin (29), account config (41), account asset config (42) and approve integrator (45).
+"""Account transactions: change API key (8 for an ECgFp5 key, 54 for an ECDSA key), create
+sub-account (9), update leverage (20), update margin (29), account config (41), account asset
+config (42) and approve integrator (45).
 
 Ported from lighter-go v1.0.10 `types/txtypes/{change_pub_key,create_sub_account,
 update_leverage,update_margin,update_account_config,update_account_asset_config,
-approve_integrator}.go`, validation order and messages included.
+approve_integrator}.go`, and type 54 from v1.0.16 `types/txtypes/change_ecdsa_pub_key.go`,
+validation order and messages included. Type 8's `tx_info` follows v1.0.16 too (`PubKey` as a
+JSON array).
 """
 
 from typing_extensions import Any, ClassVar
 from dataclasses import dataclass
 
+from .. import ecdsa
+from ..key import KeyType
 from .base import (
   ERR_ACCOUNT_INDEX_TOO_HIGH,
   ERR_ACCOUNT_INDEX_TOO_LOW,
@@ -47,6 +52,11 @@ TEMPLATE_CHANGE_PUB_KEY = (
   'api key index: {}\nOnly sign this message for a trusted client!'
 )
 """Go `TemplateChangePubKey`."""
+TEMPLATE_CHANGE_ECDSA_PUB_KEY = (
+  'Register Lighter Account\n\npubkey: 0x{}\nnonce: {}\naccount index: {}\n'
+  'api key index: {}\nexpired at: {}\nchainId: {}'
+)
+"""Go `TemplateChangeECDSAPubKey`."""
 TEMPLATE_APPROVE_INTEGRATOR = (
   'Approve Integrator\n\nnonce: {}\naccount index: {}\napi key index: {}\n'
   'integrator account index: {}\nmax perps taker fee: {}\nmax perps maker fee: {}\n'
@@ -78,6 +88,8 @@ class ChangePubKey(L2Tx):
   """The 40-byte public key to register."""
 
   TX_TYPE: ClassVar[int] = 8
+  SIGNER_KEY_TYPE: ClassVar[KeyType | None] = 'ecgfp5'
+  SIGNER_KEY_ERROR: ClassVar[str] = 'key must be of type Schnorr to sign ChangePubKeyTx'
 
   def check_types(self):
     """Go integer type checks; `PubKey` must be bytes (Go's own rule checks its length)."""
@@ -102,12 +114,17 @@ class ChangePubKey(L2Tx):
     return {}
 
   def tx_info(self, sig: bytes, *, l1_sig: str = '') -> str:
-    """Go's JSON: `PubKey` as base64, then `L1Sig`."""
+    """Go's JSON: `PubKey` as an array of 40 numbers, then `L1Sig`.
+
+    lighter-go v1.0.16 made `PubKey` a `[40]byte`, which Go encodes as an array (v1.0.10
+    sent the `[]byte` as base64). An array decodes into either Go type; base64 decodes only
+    into the old one.
+    """
     return go_json(
       {
         'AccountIndex': self.account_index,
         'ApiKeyIndex': self.api_key_index,
-        'PubKey': b64(self.pub_key),
+        'PubKey': list(self.pub_key),
         'L1Sig': l1_sig,
         'ExpiredAt': self.expired_at,
         'Nonce': self.nonce,
@@ -123,6 +140,79 @@ class ChangePubKey(L2Tx):
       hex10(self.nonce),
       hex10(self.account_index),
       hex10(self.api_key_index),
+    )
+
+
+@dataclass(frozen=True, kw_only=True)
+class ChangeEcdsaPubKey(L2Tx):
+  """`L2ChangeECDSAPubKey` (tx type 54): register the ECDSA key `pub_key` in the
+  `api_key_index` slot.
+
+  Signed on L2 by the key being registered, which must be an ECDSA key, and on L1 by the
+  account's Ethereum wallet (`l1_message`, which unlike type 8's names the expiry and the
+  chain). The L1 signature does not enter the L2 hash. Registering `ecdsa.ZERO_PUBLIC_KEY`
+  revokes the slot.
+  """
+
+  pub_key: bytes
+  """The 33-byte compressed public key to register."""
+
+  TX_TYPE: ClassVar[int] = 54
+  SIGNER_KEY_TYPE: ClassVar[KeyType | None] = 'ecdsa'
+  SIGNER_KEY_ERROR: ClassVar[str] = (
+    'key manager must be of type ECDSA to sign ChangeECDSAPubKeyTx'
+  )
+
+  def check_types(self):
+    """Go integer type checks; `PubKey` must be 33 bytes (Go's `[33]byte`)."""
+    super().check_types()
+    if not isinstance(self.pub_key, bytes) or len(self.pub_key) != 33:
+      fail('PubKey is invalid')
+
+  def check(self):
+    """Go `L2ChangeECDSAPubKeyTxInfo.Validate`."""
+    check_from_account(self.account_index)
+    check_api_key(self.api_key_index)
+    check_nonce_and_expiry(nonce=self.nonce, expired_at=self.expired_at)
+    if not ecdsa.is_valid_public_key(self.pub_key):
+      fail('PubKey is invalid')
+
+  def body_elements(self) -> list[int]:
+    """Go `ECDSAPubKeyFieldElements`: x as 8 u32 limbs, least significant first (each read
+    big-endian), then the y parity."""
+    limbs = [
+      int.from_bytes(self.pub_key[29 - 4 * i : 33 - 4 * i], 'big') for i in range(8)
+    ]
+    return [*limbs, 1 if self.pub_key[0] == 3 else 0]
+
+  def body_json(self) -> dict[str, Any]:
+    """Unused: `tx_info` places `L1Sig` between `PubKey` and `ExpiredAt`."""
+    return {}
+
+  def tx_info(self, sig: bytes, *, l1_sig: str = '') -> str:
+    """Go's JSON: `PubKey` as an array of 33 numbers (Go's `[33]byte`), then `L1Sig`."""
+    return go_json(
+      {
+        'AccountIndex': self.account_index,
+        'ApiKeyIndex': self.api_key_index,
+        'PubKey': list(self.pub_key),
+        'L1Sig': l1_sig,
+        'ExpiredAt': self.expired_at,
+        'Nonce': self.nonce,
+        'Sig': b64(sig),
+        'L2TxAttributes': self.attributes.to_json(),
+      }
+    )
+
+  def l1_message(self, chain_id: int) -> str:
+    """Go `GetL1SignatureBody(chainId)`."""
+    return TEMPLATE_CHANGE_ECDSA_PUB_KEY.format(
+      self.pub_key.hex(),
+      hex10(self.nonce),
+      hex10(self.account_index),
+      hex10(self.api_key_index),
+      hex10(self.expired_at),
+      hex10(chain_id),
     )
 
 

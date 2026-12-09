@@ -30,14 +30,25 @@ from typing_extensions import (
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
+import hmac
 
 from ..exc import AuthError, BadRequest
+from ..networks import NETWORKS
 from ..types import timestamp_millis
-from .key import ApiKeyPair, PythonSigner, Signer, generate_api_key
+from .key import (
+  ApiKeyPair,
+  EcdsaSigner,
+  KeyType,
+  Signer,
+  generate_api_key,
+  key_type,
+  signer_from_hex,
+)
 from .l1 import eth_sign
 from .token import auth_token, aware
 from .txs.account import (
   ApproveIntegrator,
+  ChangeEcdsaPubKey,
   ChangePubKey,
   CreateSubAccount,
   UpdateAccountAssetConfig,
@@ -185,6 +196,10 @@ DEFAULT_ORDER_LIFETIME = timedelta(days=28)
 """The venue's default resting-order lifetime (the shared library's `-1` expiry)."""
 MAX_AUTH_TOKEN_LIFETIME = timedelta(hours=8)
 """Furthest ahead the venue accepts a standard auth token's expiry, checked on every request."""
+ECGFP5_ONLY_CHAIN_IDS = frozenset({NETWORKS['robinhood'].chain_id})
+"""Chain ids of the deployments that take only ECgFp5 keys (Lighter on Robinhood Chain, which
+rejects `ChangeECDSAPubKey`). Robinhood's testnet shares chain id 300 with Lighter's testnet,
+so a signer cannot tell the two apart and leaves that one to the venue."""
 
 
 def choose(table: Mapping[K, V], value: K, name: str) -> V:
@@ -396,6 +411,28 @@ def group_infos(group: 'OrderGroup', *, default_expiry: int) -> tuple[OrderInfo,
   )
 
 
+def is_wallet_key(signer: object, eth_private_key: str | None) -> bool:
+  """Whether `signer` is an ECDSA API key holding the L1 wallet's own private key.
+
+  Both are 32-byte secp256k1 keys, so a wallet key would load as an API key; using one
+  would put the wallet key on the trading host and have it sign every transaction and auth
+  token.
+  """
+  if eth_private_key is None or not isinstance(signer, EcdsaSigner):
+    return False
+  try:
+    wallet = bytes.fromhex(eth_private_key.removeprefix('0x'))
+  except ValueError:
+    return False
+  return hmac.compare_digest(signer.private_key, wallet)
+
+
+WALLET_KEY_ERROR = (
+  'is the L1 wallet private key (eth_private_key); an API key must be a separate key: '
+  'generate one with generate_api_key() and register it with change_api_key'
+)
+
+
 @dataclass(frozen=True, kw_only=True)
 class AccountSigner:
   """Signs for one Lighter account on one network, with one or more API keys.
@@ -435,13 +472,15 @@ class AccountSigner:
 
     Args:
       account_index: Account the keys belong to.
-      api_keys: API keys by slot: a hex private key (signed with `PythonSigner`), or any
-        other `Signer`.
+      api_keys: API keys by slot: a hex private key, 32 bytes for an ECDSA key (signed with
+        `EcdsaSigner`) or 40 bytes for an ECgFp5 key (`PythonSigner`), or any other
+        `Signer`. Slots may mix key types.
       chain_id: Chain id of the network the keys sign for.
       eth_private_key: L1 wallet key, needed only by the L1-signed transactions.
 
     Raises:
-      AuthError: No API key was given, or a private key is malformed.
+      AuthError: No API key was given, a private key is malformed, or an API key is the
+        L1 wallet key itself.
     """
     if not api_keys:
       raise AuthError('No API keys: pass at least one `api_keys={index: private_key}`.')
@@ -449,11 +488,13 @@ class AccountSigner:
     for index, key in api_keys.items():
       if isinstance(key, str):
         try:
-          keys[index] = PythonSigner.from_hex(key)
+          keys[index] = signer_from_hex(key)
         except AuthError as e:
           raise AuthError(f'API key {index}: {e.args[0]}') from None
       else:
         keys[index] = key
+      if is_wallet_key(keys[index], eth_private_key):
+        raise AuthError(f'API key {index} {WALLET_KEY_ERROR}')
     return cls(
       account_index=account_index,
       chain_id=chain_id,
@@ -513,6 +554,7 @@ class AccountSigner:
     l1_signature = ''
     message = tx.l1_message(self.chain_id)
     if message is not None and self.eth_private_key is not None:
+      tx.check_signer(signer)
       tx.validate()
       l1_signature = eth_sign(message, eth_private_key=self.eth_private_key)
     return tx.sign(
@@ -538,9 +580,16 @@ class AccountSigner:
       expired_at=epoch_millis(expiry, 'expires_at'),
     )
 
-  def generate_api_key(self) -> ApiKeyPair:
-    """Generate a fresh API key pair locally; register it with `change_api_key`."""
-    return generate_api_key()
+  def generate_api_key(self, key_type: KeyType | None = None) -> ApiKeyPair:
+    """Generate a fresh API key pair locally; register it with `change_api_key`.
+
+    Args:
+      key_type: The key's scheme; by default ECDSA, except on a deployment that takes only
+        ECgFp5 keys (Lighter on Robinhood Chain).
+    """
+    if key_type is None:
+      key_type = 'ecgfp5' if self.chain_id in ECGFP5_ONLY_CHAIN_IDS else 'ecdsa'
+    return generate_api_key(key_type)
 
   def auth_token(
     self,
@@ -976,45 +1025,58 @@ class AccountSigner:
     skip_nonce: bool = False,
     expires_at: datetime | None = None,
   ) -> SignedTx:
-    """Sign an API key registration (`L2ChangePubKey`, tx type 8): `client.tx.change_api_key`'s twin.
+    """Sign an API key registration: `client.tx.change_api_key`'s twin.
 
-    As in lighter-go, the new key signs the transaction (and the signature is checked
-    against it), `api_key_index` is the slot being registered, and the nonce is that
-    slot's own; the L1 wallet authorizes it. The slot needs no configured key, and only
-    the new key's public half goes into the transaction.
+    The new key's type picks the transaction: `L2ChangeECDSAPubKey` (tx type 54) for an
+    ECDSA key, `L2ChangePubKey` (tx type 8) for an ECgFp5 key. As in lighter-go, the new key
+    signs the transaction (and the signature is checked against it), `api_key_index` is the
+    slot being registered, and the nonce is that slot's own; the L1 wallet authorizes it.
+    The slot needs no configured key, and only the new key's public half goes into the
+    transaction. Registering a key of the other type replaces the slot's key; the venue
+    drops the old key's restrictions with it.
 
     Args:
-      api_private_key: The new key: a hex private key (e.g. from `generate_api_key`), or any
-        `Signer`.
+      api_private_key: The new key: a hex private key (32 bytes ECDSA or 40 bytes ECgFp5,
+        e.g. from `generate_api_key`), or any `Signer`.
       api_key_index: Slot being (re-)registered.
       nonce: Nonce of that slot (`0` for a slot never used before).
       skip_nonce: Accept any increasing nonce.
       expires_at: When the sequencer stops accepting the transaction.
 
     Raises:
-      AuthError: No `eth_private_key` is configured, or `api_private_key` is malformed.
-      BadRequest: The transaction breaks one of lighter-go's validation rules, or a
-        closed-set argument is outside its set.
+      AuthError: No `eth_private_key` is configured, or `api_private_key` is malformed or
+        is the L1 wallet key itself.
+      BadRequest: The transaction breaks one of lighter-go's validation rules, a closed-set
+        argument is outside its set, or the key is an ECDSA key on a deployment that takes
+        only ECgFp5 keys (Lighter on Robinhood Chain).
 
     References:
       - [Official docs](https://apidocs.lighter.xyz/docs/api-keys)
+      - [ECDSA API keys](https://docs.lighter.xyz/developers/integration-guides/ecdsa-api-keys)
     """
     if self.eth_private_key is None:
       raise AuthError('change_api_key needs the L1 wallet key: pass `eth_private_key`.')
     key = (
-      PythonSigner.from_hex(api_private_key)
+      signer_from_hex(api_private_key)
       if isinstance(api_private_key, str)
       else api_private_key
     )
-    return self.sign(
-      ChangePubKey(
-        **self.base(nonce=nonce, api_key_index=api_key_index, expires_at=expires_at),
-        attributes=Attributes(skip_nonce=1 if skip_nonce else None),
-        pub_key=key.public_key,
-      ),
-      verify=True,
-      key=key,
-    )
+    if is_wallet_key(key, self.eth_private_key):
+      raise AuthError(f'The new API key {WALLET_KEY_ERROR}')
+    fields = self.base(nonce=nonce, api_key_index=api_key_index, expires_at=expires_at)
+    attributes = Attributes(skip_nonce=1 if skip_nonce else None)
+    if key_type(key) == 'ecdsa':
+      if self.chain_id in ECGFP5_ONLY_CHAIN_IDS:
+        raise BadRequest(
+          f'Chain {self.chain_id} (Lighter on Robinhood Chain) takes only ECgFp5 API '
+          "keys: generate one with generate_api_key('ecgfp5')"
+        )
+      tx: L2Tx = ChangeEcdsaPubKey(
+        **fields, attributes=attributes, pub_key=key.public_key
+      )
+    else:
+      tx = ChangePubKey(**fields, attributes=attributes, pub_key=key.public_key)
+    return self.sign(tx, verify=True, key=key)
 
   def create_sub_account(
     self,
