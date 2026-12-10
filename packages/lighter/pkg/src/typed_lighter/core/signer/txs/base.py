@@ -2,7 +2,8 @@
 Go-identical JSON, and the validate -> hash -> sign -> encode flow.
 
 Ported from lighter-go v1.0.10 `types/txtypes/{constants,errors,tx_attributes,utils}.go` and
-`types/tx_request.go`. Every rule and message below is Go's; a divergence from Go is a bug.
+`types/tx_request.go`, plus v1.0.16's key-type checks on the key-change types. Every rule and
+message below is Go's; a divergence from Go is a bug.
 
 Values reach the hash exactly as Go's `GoldilocksField(x)` casts them: two's complement for a
 negative integer (`field.from_go_int`), then reduced mod p.
@@ -23,7 +24,7 @@ import json
 
 from ...exc import BadRequest, LogicError
 from ..field import MASK64, Fp5, from_go_int, to_bytes
-from .. import schnorr
+from ..key import KeyType, check_signature, key_type, verify_signature
 from ..poseidon2 import hash_to_fp5
 
 # ---------------------------------------------------------------- limits (constants.go)
@@ -294,10 +295,14 @@ def hex10(value: int) -> str:
 
 
 class MessageSigner(Protocol):
-  """Anything that Schnorr-signs a 40-byte message hash (the `Signer` protocol's core)."""
+  """Anything that signs a 40-byte message hash (the `Signer` protocol's core).
+
+  Its scheme is read off its `public_key` when it has one (see `key.key_type`); without
+  one, it is taken for an ECgFp5 (Schnorr) signer.
+  """
 
   def sign(self, msg_hash: bytes) -> bytes:
-    """The 80-byte signature of a 40-byte message hash."""
+    """The signature of a 40-byte message hash: 80 bytes (ECgFp5) or 64 bytes (ECDSA)."""
     ...
 
 
@@ -364,6 +369,10 @@ class L2Tx:
   """Optional attributes (`L2TxAttributes`)."""
 
   TX_TYPE: ClassVar[int]
+  SIGNER_KEY_TYPE: ClassVar[KeyType | None] = None
+  """The only key type Go lets sign this type (the key-change types), else `None`."""
+  SIGNER_KEY_ERROR: ClassVar[str] = ''
+  """Go's error when another key type signs it."""
   GO_FIELDS: ClassVar[tuple[tuple[str, str, GoType], ...]] = ()
   """(python name, Go name, Go type) of the subclass's own integer fields."""
   ACCOUNT_KEY: ClassVar[str] = 'AccountIndex'
@@ -378,6 +387,15 @@ class L2Tx:
     for name, go_name, go_type in self.GO_FIELDS:
       check_go_int(go_name, getattr(self, name), go_type)
     self.attributes.check_types()
+
+  def check_signer(self, signer: object):
+    """Go's `Construct*Tx` key-type check, for the types only one key type may sign.
+
+    Raises:
+      BadRequest: `signer` is of the other key type (Go's message).
+    """
+    if self.SIGNER_KEY_TYPE is not None and key_type(signer) != self.SIGNER_KEY_TYPE:
+      fail(self.SIGNER_KEY_ERROR)
 
   def validate(self):
     """Go's `Validate()` for this type, preceded by the Go integer type checks."""
@@ -439,22 +457,24 @@ class L2Tx:
     """Validate, hash, sign and encode (Go's `Construct*Tx` plus `GetTxInfo`).
 
     Args:
-      signer: Signs the 40-byte hash with the API key of `api_key_index`.
+      signer: Signs the 40-byte hash with the API key of `api_key_index`, in its own scheme.
       chain_id: Lighter chain id, mixed into the hash.
       l1_signature: `L1Sig`, for the types that carry one (`0x`-prefixed hex).
-      verify_with: A public key to check the new signature against before returning, as
-        Go's client does after signing a `ChangePubKey` or an `ApproveIntegrator`.
+      verify_with: A public key (40-byte ECgFp5 or 33-byte ECDSA) to check the new signature
+        against before returning, as Go's client does after signing a key change or an
+        `ApproveIntegrator`.
 
     Raises:
-      BadRequest: The transaction breaks one of Go's validation rules (Go's message).
-      LogicError: The signature does not verify under `verify_with`.
+      BadRequest: The transaction breaks one of Go's validation rules, or `signer` is of a
+        key type Go refuses for it (Go's message).
+      LogicError: The signer returned a signature of the wrong length for its scheme, or
+        the signature does not verify under `verify_with`.
     """
+    self.check_signer(signer)
     self.validate()
     msg_hash = self.hash(chain_id)
-    sig = signer.sign(msg_hash)
-    if verify_with is not None and not schnorr.verify(
-      pk=verify_with, msg_hash=msg_hash, sig=sig
-    ):
+    sig = check_signature(key_type(signer), signer.sign(msg_hash))
+    if verify_with is not None and not verify_signature(verify_with, msg_hash, sig):
       raise LogicError('failed to validate signature')
     return SignedTx(
       tx_type=self.TX_TYPE,

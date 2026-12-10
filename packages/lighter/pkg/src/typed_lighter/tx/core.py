@@ -64,8 +64,10 @@ Transport = Literal['http', 'ws']
 """Which connection carries a transaction."""
 
 SEND_TX_PATH = '/api/v1/sendTx'
-CHANGE_PUB_KEY = 8
-"""`L2ChangePubKey`'s tx type: its slot may be one the client has no key for yet."""
+CHANGE_KEY_TX_TYPES: frozenset[int] = frozenset({8, 54})
+"""The key-change tx types (`L2ChangePubKey` for an ECgFp5 key, `L2ChangeECDSAPubKey` for an
+ECDSA key): their slot may be one the client has no key for yet, and `change_api_key` (whose
+meta names 8) signs whichever the new key's type calls for."""
 SEND_TX_BATCH_PATH = '/api/v1/sendTxBatch'
 MAX_BATCH_HTTP = 50
 """Most transactions one `sendTxBatch` takes (error `21514` above it)."""
@@ -504,7 +506,9 @@ class TxCore:
       signed = sign_request.sign(
         signer, request, api_key_index=api_key_index, nonce=nonce
       )
-      if signed.tx_type != meta['tx_type']:
+      if signed.tx_type != meta['tx_type'] and not (
+        signed.tx_type in CHANGE_KEY_TX_TYPES and meta['tx_type'] in CHANGE_KEY_TX_TYPES
+      ):
         raise LogicError(
           f'Signed tx type {signed.tx_type}, but the endpoint declares {meta["tx_type"]}'
         )
@@ -527,9 +531,9 @@ class TxCore:
 
     api_key_index: int | None = request.get('api_key_index')
     nonce: int | None = request.get('nonce')
-    if api_key_index is not None and meta['tx_type'] != CHANGE_PUB_KEY:
-      # Fail before fetching a nonce; a ChangePubKey is signed by the key it registers,
-      # so its slot needs no configured key.
+    if api_key_index is not None and meta['tx_type'] not in CHANGE_KEY_TX_TYPES:
+      # Fail before fetching a nonce; a key change is signed by the key it registers, so
+      # its slot needs no configured key.
       signer.key_signer(api_key_index)
     if nonce is not None:
       key = signer.key(api_key_index)

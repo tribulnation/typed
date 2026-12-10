@@ -9,7 +9,7 @@
 |---|---|---|
 | `LIGHTER_ACCOUNT_INDEX` | `account_index` | the account your API key belongs to |
 | `LIGHTER_API_KEY_INDEX` | `api_key_index` | the API key's slot (`4` to `254`) |
-| `LIGHTER_API_PRIVATE_KEY` | `api_private_key` | the API key itself: transactions, signing, derived auth tokens |
+| `LIGHTER_API_PRIVATE_KEY` | `api_private_key` | the API key itself (32-byte ECDSA or 40-byte ECgFp5 hex): transactions, signing, derived auth tokens |
 | `LIGHTER_ETH_PRIVATE_KEY` | `eth_private_key` | optional: the few Ethereum-signed transactions |
 | `LIGHTER_AUTH_TOKEN` | `auth_token` | optional: when no API key is set, a read-only `ro:` token, or a pre-signed standard token (never renewed; expires within 8 hours) |
 | `LIGHTER_BRIDGE_API_KEY` | `bridge_api_key` | optional: `client.deposit_bridge` |

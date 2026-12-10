@@ -23,6 +23,9 @@ from .poseidon2 import hash_to_fp5
 
 NONCE_DOMAIN = b'typed-lighter/schnorr-nonce/v1'
 """Domain separation tag of the hedged nonce hash."""
+PRIVATE_KEY_LENGTH = 40
+PUBLIC_KEY_LENGTH = 40
+SIGNATURE_LENGTH = 80
 
 
 def scalar_from_bytes(b: bytes) -> int:

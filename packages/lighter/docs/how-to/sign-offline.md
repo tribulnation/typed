@@ -93,7 +93,7 @@ from datetime import datetime, timedelta, timezone
 from typed_lighter import Lighter
 from typed_lighter.core.signer import generate_api_key
 
-key = generate_api_key()  # fresh key pair: register it with change_api_key(key.private_key, ...)
+key = generate_api_key()  # fresh ECDSA key pair: register it with change_api_key(key.private_key, ...)
 
 client = Lighter.new()
 token = client.signer.auth_token(expires_at=datetime.now(timezone.utc) + timedelta(hours=8))
@@ -108,20 +108,36 @@ that outlives 8 hours without an API key, use a read-only token
 
 ## Custom Signing Backends
 
-The only secret-holding part is the `Signer` protocol: a `public_key` and a `sign` method
-over a 40-byte hash. Pass any implementation in place of a hex key, for example one backed
-by a hardware module or a remote signing service, and every transaction type works
-unchanged:
+The only secret-holding part is the `Signer` protocol: a `public_key` and a `sign` method.
+Pass any implementation in place of a hex key, for example one backed by a hardware module
+or a remote signing service, and every transaction type works unchanged. The public key's
+length says which type of key it is:
+
+- **ECDSA**: `public_key` is the 33-byte compressed secp256k1 key, and `sign(message)`
+  returns the 64-byte `r || s` (low s, no recovery byte) of the message's EIP-191
+  `personal_sign`. The message is a transaction's 40-byte hash, or an auth token's
+  `{deadline}:{account}:{key}` string as bytes. `EcdsaSigner` is the built-in one.
+- **ECgFp5**: `public_key` is 40 bytes, and `sign(msg_hash)` returns the 80-byte Schnorr
+  signature of a 40-byte hash. `PythonSigner` is the built-in one.
+
+A signature of the wrong length raises `LogicError` before anything is sent, and a high-s
+ECDSA signature (some KMS backends return one) is moved to the lower half, as Lighter
+requires.
 
 ```python
-from typed_lighter import Lighter, PythonSigner
+from typed_lighter import EcdsaSigner, Lighter
 
-client = Lighter.new(account_index=476, api_keys={4: PythonSigner.generate()})
+client = Lighter.new(account_index=123, api_keys={4: EcdsaSigner.generate()})
 ```
 
 ## Performance And Side Channels
 
-Signing is pure Python: a transaction or token takes a few milliseconds on a typical
+ECDSA signing goes through `eth-keys` and its fast, constant-time `coincurve` backend,
+installed with the package below Python 3.14. On 3.14+, `pip install coincurve`; without
+it, signing falls back to pure Python, about 20 times slower and not constant-time.
+ECDSA signatures are deterministic (RFC 6979), so they need no random source.
+
+ECgFp5 signing is pure Python: a transaction or token takes a few milliseconds on a typical
 machine. It is **not constant-time**: someone able to time many signatures on the same
 machine could in principle learn about the key. Signature nonces are hedged (fresh
 randomness mixed with the key and message), so a weak random source alone does not leak

@@ -107,9 +107,10 @@ class Forward:
 
 
 TxType = Literal[
-  8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 28, 29, 35, 36, 41, 42, 45
+  8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 28, 29, 35, 36, 41, 42, 45, 54
 ]
-"""Every user transaction type id: `8` change API key, `14` create order, `15` cancel order, ..."""
+"""Every user transaction type id: `8` change API key (ECgFp5), `54` change API key (ECDSA),
+`14` create order, `15` cancel order, ..."""
 
 TX_SIGNERS: dict[TxType, TxSigner] = {
   8: Forward('change_api_key'),
@@ -133,7 +134,9 @@ TX_SIGNERS: dict[TxType, TxSigner] = {
   42: Forward('update_account_asset_config'),
   45: Forward('approve_integrator'),
 }
-"""Signer per Lighter `tx_type`: every user transaction type."""
+"""Signer per endpoint `tx_type`: every user transaction type but 54, which has no endpoint
+of its own: `change_api_key` (type 8) signs type 8 or 54, whichever the new key's type calls
+for."""
 
 
 LIT_ASSET_INDEX = 2
