@@ -22,7 +22,7 @@
   <a href="https://tribulnation.com/typed/dydx">
     <img src="https://img.shields.io/badge/docs-live-black" alt="Docs">
   </a>
-  <a href="LICENSE">
+  <a href="https://github.com/tribulnation/typed/blob/main/packages/dydx/LICENSE">
     <img src="https://img.shields.io/pypi/l/typed-dydx.svg" alt="License">
   </a>
 </p>
@@ -35,23 +35,18 @@
 ---
 
 ```python
+import asyncio
+
 from typed_dydx import Dydx
 
-async with Dydx.testnet(public=True) as client:
-  market = await client.indexer.data.get_market('BTC-USD')
-  candles = await client.indexer.streams.candles('ETH-USD', resolution='1MIN')
-  async for candle in candles:
-    print(candle)
-    break
-  await candles.unsubscribe()
-  balances = await client.chain.bank.all_balances('dydx1...', resolve_denom=False)
-  block = await client.chain.comet.block()
-  result = await client.node.place_order(market, order={
-    'side': 'BUY',
-    'size': '0.0001',
-    'price': '50000',
-    'flags': 'LONG_TERM',
-  })
+async def main():
+  async with Dydx.mainnet(public=True) as client:
+    market = await client.indexer.data.get_market('BTC-USD')  # indexer
+    print(market['openInterest'], market['nextFundingRate'])
+    block = await client.chain.comet.block()  # chain
+    print(block['block']['header']['height'])
+
+asyncio.run(main())
 ```
 
 ## Why Typed dYdX?
@@ -93,4 +88,4 @@ Typed dYdX follows the principles outlined in [this blog post](https://tribulnat
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT — see [LICENSE](https://github.com/tribulnation/typed/blob/main/packages/dydx/LICENSE).
