@@ -24,14 +24,14 @@ install:
   code: pip install typed-dydx python-dotenv
 
 first_call:
-  body: Load the environment, then make your first call.
+  body: Load the environment, then make your first call. This call is public, so it needs no keys.
   code: |
     from dotenv import load_dotenv
     load_dotenv()
 
     from typed_dydx import Dydx
 
-    async with Dydx.mainnet() as client:
+    async with Dydx.mainnet(public=True) as client:
       market = await client.indexer.data.get_market('BTC-USD')
       print(market)
 
@@ -54,13 +54,14 @@ how_tos:
   - title: Place an order
     body: Build, sign, and broadcast a long-term order, then inspect its ID.
     code: |
-      market = await client.indexer.data.get_market('ETH-USD')
-      placed = await client.node.place_order(
-        market,
-        order={'side': 'BUY', 'size': '0.001', 'price': '1', 'flags': 'LONG_TERM'},
-        simulate=True,
-      )
-      print(placed.order.order_id)
+      async with Dydx.mainnet() as client:
+        market = await client.indexer.data.get_market('ETH-USD')
+        placed = await client.node.place_order(
+          market,
+          order={'side': 'BUY', 'size': '0.001', 'price': '1', 'flags': 'LONG_TERM'},
+          simulate=True,
+        )
+        print(placed.order.order_id)
 
   - title: Query chain state
     body: Read protocol state directly from the chain, no indexer needed.

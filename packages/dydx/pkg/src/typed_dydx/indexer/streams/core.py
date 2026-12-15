@@ -82,7 +82,7 @@ class Notification(BaseMessage, Channel):
 
 
 Msg = Connected | Subscribed | Unsubscribed | Error | Notification
-MsgT: type[Msg] = Msg  # type: ignore
+MsgT: type[Msg] = Msg  # pyright: ignore[reportAssignmentType]
 
 msg_adapter = pydantic.TypeAdapter(MsgT)
 
@@ -94,9 +94,9 @@ class Request(Channel):
 
 
 class ReplyMismatch(NetworkError):
-  """A reply names another channel than the request in flight: the connection's request/reply
-  pairing is lost (a request cancelled after it was sent leaves its reply behind), so the
-  connection is closed and its channels resubscribe on a fresh one."""
+  """A reply is not the request in flight's (another channel, or another kind): the
+  connection's request/reply pairing is lost, so the connection is closed and its channels
+  resubscribe on a fresh one."""
 
 
 class Params(TypedDict, total=False):
@@ -135,6 +135,23 @@ def channel_id(msg: Channel) -> str:
   return out
 
 
+REPLY_TYPES: dict[str, str] = {'subscribe': 'subscribed', 'unsubscribe': 'unsubscribed'}
+"""The reply type each request type is answered with, besides `error`."""
+
+
+def answers(reply: 'Error | Subscribed | Unsubscribed', msg: Request) -> bool:
+  """Whether `reply` can be `msg`'s: an `error` (dYdX names no channel in it), or a reply of
+  `msg`'s kind naming its channel.
+
+  Args:
+    reply: A `subscribed`, `unsubscribed` or `error` reply.
+    msg: The request it is paired with.
+  """
+  if reply['type'] == 'error':
+    return True
+  return reply['type'] == REPLY_TYPES[msg['type']] and channel_id(reply) == channel_id(msg)
+
+
 @dataclass
 class IndexerWsClient(Streams[Notification, Params, Subscribed, Unsubscribed]):
   """Typed-core WebSocket transport for dYdX indexer streams."""
@@ -144,11 +161,19 @@ class IndexerWsClient(Streams[Notification, Params, Subscribed, Unsubscribed]):
   """Serializes requests: replies are paired with the one request in flight."""
   replies: asyncio.Queue[Error | Subscribed | Unsubscribed] = field(default_factory=asyncio.Queue)
   """Replies of the current connection, not yet taken by a request."""
+  abandoned: list[tuple[Context, Request]] = field(default_factory=list, init=False, repr=False)
+  """Requests sent whose caller was cancelled before their reply came, in sending order.
+  Their replies are still due, ahead of any later request's, and are taken by the next one."""
+  abandoned_timeout: float = 10.0
+  """Seconds to wait for an abandoned request's reply before giving the connection up."""
+  closing: 'asyncio.Future[None] | None' = field(default=None, init=False, repr=False)
+  """The close `abandoned_timed_out` started, kept so it is not collected mid-way."""
 
   def connection_closed(self, ctx: Context):
     """Drop the closed connection's leftover replies: their requests are gone, and a new
     connection's first request must never take one of them."""
     self.replies = asyncio.Queue()
+    self.abandoned = [(c, m) for c, m in self.abandoned if c is not ctx and c.alive]
     super().connection_closed(ctx)
 
   def parse_msg(self, msg: str | bytes) -> Subscription | None:
@@ -181,9 +206,15 @@ class IndexerWsClient(Streams[Notification, Params, Subscribed, Unsubscribed]):
   async def request(self, msg: Request) -> Error | Subscribed | Unsubscribed:
     """Send a request and wait for its reply.
 
-    A `subscribed`/`unsubscribed` reply must name the request's channel. One that names
-    another is a reply left behind by an earlier request: the connection is closed, so all
-    its channels resubscribe cleanly, and `ReplyMismatch` is raised.
+    Replies come in request order, so a request first takes the replies still due to
+    abandoned ones (`settle_abandoned`). Its own reply must then be of its kind
+    (`subscribed` for a subscribe, `unsubscribed` for an unsubscribe, or `error`) and
+    name its channel. Any other reply means the pairing is lost: the connection is
+    closed, so all its channels resubscribe cleanly, and the request fails with a
+    `NetworkError`.
+
+    A caller cancelled while its request waits for the reply leaves the request
+    abandoned, never its reply to the next request.
 
     Args:
       msg: Subscribe or unsubscribe request.
@@ -192,19 +223,87 @@ class IndexerWsClient(Streams[Notification, Params, Subscribed, Unsubscribed]):
       The subscription, unsubscription, or error reply.
 
     Raises:
-      ReplyMismatch: The reply names another channel than `msg`.
+      NetworkError: The reply is not `msg`'s, and the connection was closed.
     """
     async with self.lock:
       ctx = await self.ctx
-      await self.send(msg, ctx=ctx)
-      reply = await self.replies.get()
-      if reply['type'] != 'error' and (got := channel_id(reply)) != (sent := channel_id(msg)):
-        logger.error(
-          'dYdX indexer replied for %s to a %s of %s; closing the connection', got, msg['type'], sent
-        )
-        await self.close(ctx)
-        raise ReplyMismatch(f'Reply for {got} to a {msg["type"]} of {sent}')
+      await self.settle_abandoned(ctx)
+      try:
+        await self.send(msg, ctx=ctx)
+        reply = await self.replies.get()
+      except asyncio.CancelledError:
+        if ctx.alive:
+          self.abandoned.append((ctx, msg))
+        raise
+      if not answers(reply, msg):
+        await self.mismatch(ctx, reply, msg)
       return reply
+
+  async def settle_abandoned(self, ctx: Context):
+    """Take the replies due to `ctx`'s abandoned requests, oldest first.
+
+    An abandoned unsubscribe's reply, or an error, is dropped: nothing is left
+    subscribed. An abandoned subscribe that succeeded left the server pushing a channel
+    nobody reads, which it would also refuse to subscribe again: it is unsubscribed
+    here, and that reply settled in turn. A reply that is not the abandoned request's,
+    or one that never comes (`abandoned_timeout`), closes the connection.
+
+    Every wait is a plain `Queue.get`, which never takes a reply when its caller is
+    cancelled; the timeout closes the connection from a timer instead.
+
+    Args:
+      ctx: The connection the next request goes out on.
+
+    Raises:
+      NetworkError: The connection was closed.
+    """
+    while self.abandoned:
+      owner, msg = self.abandoned[0]
+      if owner is not ctx:
+        self.abandoned.pop(0)
+        continue
+      timer = asyncio.get_running_loop().call_later(
+        self.abandoned_timeout, self.abandoned_timed_out, ctx, msg
+      )
+      try:
+        reply = await self.replies.get()
+      finally:
+        timer.cancel()
+      self.abandoned.pop(0)
+      if not answers(reply, msg):
+        await self.mismatch(ctx, reply, msg)
+      if reply['type'] == 'subscribed':
+        undo: Request = {'type': 'unsubscribe', 'channel': msg['channel']}
+        if 'id' in msg:
+          undo['id'] = msg['id']
+        logger.warning(
+          'dYdX indexer subscribed %s for an abandoned request; unsubscribing', channel_id(msg)
+        )
+        # Recorded before sending: its reply is due whatever happens to this caller.
+        self.abandoned.insert(0, (ctx, undo))
+        await self.send(undo, ctx=ctx)
+
+  def abandoned_timed_out(self, ctx: Context, msg: Request):
+    """Close `ctx`, which never replied to the abandoned `msg`; its waiters fail."""
+    if ctx.alive and not ctx.closed:
+      logger.error(
+        'dYdX indexer never replied to an abandoned %s of %s; closing the connection',
+        msg['type'], channel_id(msg),
+      )
+      self.closing = asyncio.ensure_future(self.close(ctx))
+
+  async def mismatch(self, ctx: Context, reply: 'Error | Subscribed | Unsubscribed', msg: Request):
+    """Close `ctx`, whose replies no longer pair with its requests, and raise.
+
+    Raises:
+      NetworkError: Always: `ReplyMismatch`, or the closed connection's failure when
+        closing it ends the wait first.
+    """
+    got = f'{reply["type"]} of {channel_id(reply)}' if reply['type'] != 'error' else 'error'
+    sent = f'{msg["type"]} of {channel_id(msg)}'
+    logger.error('dYdX indexer replied %s to a %s; closing the connection', got, sent)
+    await self.close(ctx)
+    raise ReplyMismatch(f'Reply {got} to a {sent}')
 
   async def request_subscription(self, channel: str, params: Params | None = None) -> Subscribed:
     """Request an indexer WebSocket subscription.
