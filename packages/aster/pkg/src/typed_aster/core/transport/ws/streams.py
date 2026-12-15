@@ -7,6 +7,11 @@ routed by `stream`. The server pings every 5 minutes and `websockets` answers, s
 client ping is needed. Aster acknowledges a subscription to a stream that does not exist
 without error; such a subscription simply never pushes.
 
+Aster closes a connection that receives more than 10 messages a second (close code 3002,
+"request frequency exceeds limit"), so control frames are sent at most every
+`CONTROL_INTERVAL`: many streams subscribing at once, e.g. after a shared connection
+dropped, queue up instead of getting the connection closed for all of them.
+
 Stream names are case-sensitive and the server only ever pushes the lowercase-symbol form,
 so `SocketStreamClient.subscribe` normalizes each channel with `stream_name` before it is
 sent, routed and unsubscribed.
@@ -15,6 +20,7 @@ sent, routed and unsubscribed.
 from typing_extensions import Any, TypedDict, TypeVar, cast
 from dataclasses import dataclass, field
 from datetime import timedelta
+import asyncio
 import json
 
 from typed_core.exceptions import BadRequest
@@ -26,6 +32,10 @@ from typed_core.ws.streams_rpc import Message
 from ...endpoint.stream import StreamClient
 
 T = TypeVar('T')
+
+CONTROL_INTERVAL = 0.2
+"""Least seconds between two control frames on one connection: 5 a second, half of the
+10 incoming messages a second Aster allows per connection."""
 
 STREAM_PREFIX = '{"stream":"'
 """How every combined-stream push starts on the wire: `{"stream":"<name>","data":{...}}`,
@@ -57,9 +67,22 @@ def stream_name(channel: str) -> str:
 class SocketStream(StreamsRpc[dict, dict, Any, None, StreamAck, StreamAck]):
   """One raw combined-stream connection."""
 
+  control_interval: float = field(default=CONTROL_INTERVAL, kw_only=True)
+  """Least seconds between two control frames; see `CONTROL_INTERVAL`."""
+  sending: asyncio.Lock = field(default_factory=asyncio.Lock, init=False, repr=False)
+  """Held while a control frame waits for its turn and is sent."""
+  sent_at: float | None = field(default=None, init=False, repr=False)
+  """When the last control frame was sent, on the event loop's clock."""
+
   async def rpc_send(self, id: int, req: dict, /):
-    ws = await self.ws
-    await ws.send(json.dumps({**req, 'id': id}))
+    """Send one control frame, at least `control_interval` after the previous one."""
+    async with self.sending:
+      loop = asyncio.get_running_loop()
+      if self.sent_at is not None:
+        await asyncio.sleep(self.sent_at + self.control_interval - loop.time())
+      ws = await self.ws
+      await ws.send(json.dumps({**req, 'id': id}))
+      self.sent_at = loop.time()
 
   def route_raw(self, msg: str | bytes, /) -> str | None:
     """Read a push's stream name off its exact wire prefix, without decoding the frame.
