@@ -32,6 +32,12 @@ class AccountLimits(TypedDict):
   """Effective staked LIT, including active leases."""
   user_tier_last_update: TimestampSeconds
   """When the tier last changed; tier changes are limited to one per 24 hours."""
+  volume_quota_remaining: NotRequired[int]
+  """Volume quota left for the account's L1 address, in whole transactions (rounded down); shared by all sub-accounts of that address. Only Plus and Premium accounts spend it. Optional in the docs; not yet seen live."""
+  volume_quota_cap: NotRequired[int]
+  """Highest balance that trading volume alone refills the quota to. Optional in the docs; not yet seen live."""
+  volume_quota_purchase_cap: NotRequired[int]
+  """Highest balance reachable with purchased quota; purchases that would exceed it are rejected. Optional in the docs; not yet seen live."""
 
 
 class Request(TypedDict):
@@ -40,7 +46,7 @@ class Request(TypedDict):
 
 
 class Limits(RpcEndpoint):
-  """Get an account's tier and limits: LLP deposit caps, fee ticks, leased and staked LIT."""
+  """Get an account's tier and limits: LLP deposit caps, fee ticks, leased and staked LIT, volume quota."""
 
   async def limits(
     self,
@@ -48,7 +54,7 @@ class Limits(RpcEndpoint):
     *,
     validate: bool | None = None,
   ) -> AccountLimits:
-    """Get an account's tier and limits: LLP deposit caps, fee ticks, leased and staked LIT.
+    """Get an account's tier and limits: LLP deposit caps, fee ticks, leased and staked LIT, volume quota.
 
     Args:
       account_index: Account index (master account, sub-account or pool).
