@@ -7,7 +7,7 @@ import asyncio
 
 from typed_core.http import HttpClient
 
-from .auth import Credentials, Session, resolve_credentials
+from .auth import Credentials, DelegateAuthorization, Session, resolve_credentials
 from .environments import ENVIRONMENTS, Environment, EnvironmentProfile
 from .transport.http import HttpRpcClient
 from .transport.ws import SocketStreamClient
@@ -40,6 +40,9 @@ class ClientBase:
     env: Environment | EnvironmentProfile = 'prod',
     private_key: str | None = None,
     api_key: str | None = None,
+    delegate_private_key: str | None = None,
+    owner_address: str | None = None,
+    stream_session: Session | None = None,
     address: str | None = None,
     public: bool = False,
     validate: bool = True,
@@ -56,7 +59,12 @@ class ClientBase:
       private_key: Wallet private key: signs in, signs orders, opens private channels.
       api_key: API key: private Exchange REST reads without a wallet. Preferred over the
         wallet's session on the services that accept it.
-      address: Expected wallet address, checked against the key's.
+      address: Expected wallet address, checked against the key's in owner mode.
+      delegate_private_key: Explicit authorized One-Click Trading key; never logs in.
+      owner_address: Expected wallet field from the API key's exchange account.
+        Both delegate fields require an explicit api_key and disable environment fallback.
+      stream_session: Externally provisioned owner session for delegate private streams.
+        It must use this environment and contain no local signing key.
       public: Build without credentials, for public data only.
       validate: Validate responses.
       timeout: HTTP request and WebSocket connect timeout. A passed `http` keeps its
@@ -77,13 +85,48 @@ class ClientBase:
     """
     profile = ENVIRONMENTS[env] if isinstance(env, str) else env
     credentials = resolve_credentials(
-      profile, private_key=private_key, api_key=api_key, address=address, public=public
+      profile,
+      private_key=private_key,
+      api_key=api_key,
+      address=address,
+      public=public,
+      delegate_private_key=delegate_private_key,
+      owner_address=owner_address,
     )
+    if stream_session is not None:
+      if http is not None and http is not stream_session.http:
+        from .exc import AuthError
+
+        raise AuthError('External stream session must share the client HTTP pool')
+      http = stream_session.http
     if http is None:
       http = HttpClient(timeout=timeout.total_seconds())
-    session = None
-    if credentials is not None and credentials.account is not None:
+    if stream_session is not None and (
+      credentials is None
+      or not credentials.delegated
+      or stream_session.account is not None
+      or stream_session.profile != profile
+    ):
+      from .exc import AuthError
+
+      raise AuthError(
+        'External stream sessions require delegate mode, matching environment and no owner key'
+      )
+    session = stream_session
+    if (
+      credentials is not None
+      and credentials.account is not None
+      and not credentials.delegated
+    ):
       session = Session(account=credentials.account, profile=profile, http=http)
+
+    authorization = (
+      DelegateAuthorization(
+        credentials=credentials, http=http, exchange_url=profile.exchange_url
+      )
+      if credentials is not None and credentials.delegated
+      else None
+    )
 
     def rest(base_url: str, *, accepts_api_key: bool) -> HttpRpcClient:
       """One REST service client over the shared pool and session."""
@@ -91,6 +134,7 @@ class ClientBase:
         base_url=base_url,
         http=http,
         credentials=credentials,
+        delegate_authorization=authorization,
         session=session,
         chain_id=profile.chain_id,
         accepts_api_key=accepts_api_key,
@@ -115,7 +159,13 @@ class ClientBase:
   async def __aenter__(self) -> Self:
     """Open the shared HTTP pool and take ownership of the WebSocket (opened lazily)."""
     await self.http.__aenter__()
-    await self.streams_client.__aenter__()
+    try:
+      await self.streams_client.__aenter__()
+      if self.exchange_client.delegate_authorization is not None:
+        await self.exchange_client.delegate_authorization.ensure()
+    except BaseException:
+      await self.__aexit__(None, None, None)
+      raise
     return self
 
   async def __aexit__(self, exc_type, exc_value, traceback):

@@ -101,3 +101,11 @@ Pass `env='demo'` to use the EVEDEX demo environment (`evedex.io`) instead of pr
 ## License
 
 MIT — see [LICENSE](https://github.com/tribulnation/typed/blob/main/packages/evedex/LICENSE).
+
+### Delegated trading
+
+`Evedex.new(delegate_private_key=..., owner_address=..., api_key=...)` uses an
+authorized One-Click Trading key without an owner key. All three values are explicit;
+identity is verified before private REST calls. Withdrawals and owner-only operations
+are refused. Private fill streams need an explicitly provisioned ownerless JWT session; REST history remains
+available for application-owned reconciliation. See [Authenticated setup](docs/authenticated-setup.md).

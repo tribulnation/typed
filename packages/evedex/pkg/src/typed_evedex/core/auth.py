@@ -2,8 +2,8 @@
 
 EVEDEX has three layers of authentication:
 
-1. An API key, sent as `X-API-Key`. It authorizes private Exchange REST calls only: it is
-   not accepted by the Auth service or for private WebSocket channels.
+1. An API key, sent as `X-API-Key`. This client uses it for private Exchange REST
+   calls. Its Auth transport and private WebSocket channels use an owner JWT session.
 2. A JWT session: `GET /auth/nonce`, an EIP-4361 (SIWE) message signed with the wallet
    (`personal_sign`), `POST /auth/user/sign-up`, then `Authorization: Bearer <access>`.
    The access token is short-lived; `POST /auth/refresh` with `Bearer <refresh>` renews
@@ -11,7 +11,8 @@ EVEDEX has three layers of authentication:
 3. An EIP-712 signature by the wallet in the body of every order create/replace/close,
    TP/SL create and withdraw, on top of 1 or 2 (`signing.py`).
 
-So the wallet key unlocks everything, and an API key alone is a read-only (REST) client.
+An API key also authorizes unsigned operations such as cancels and leverage changes.
+Delegate mode uses an explicitly supplied trading signer and API key, never a SIWE session.
 """
 
 from typing_extensions import Any, TypedDict
@@ -51,6 +52,14 @@ class Credentials:
   api_key: str | None = field(default=None, repr=False)
   """An `X-API-Key`, for private Exchange REST calls without a session."""
 
+  owner_address: str | None = None
+  """Expected exchange-account wallet in delegate mode; never the delegate address."""
+
+  @property
+  def delegated(self) -> bool:
+    """Whether the signer has only delegated trading authority."""
+    return self.owner_address is not None
+
   @property
   def address(self) -> str | None:
     """Checksummed wallet address, if a wallet key was given."""
@@ -64,6 +73,8 @@ def resolve_credentials(
   api_key: str | None,
   address: str | None,
   public: bool,
+  delegate_private_key: str | None = None,
+  owner_address: str | None = None,
 ) -> Credentials | None:
   """Resolve the one `Credentials` every transport of a client shares.
 
@@ -78,11 +89,35 @@ def resolve_credentials(
     address: Expected wallet address, checked against the key's own. Smart-account
       wallets are not supported: the key has to be the account's own EOA.
     public: Skip resolution entirely and return `None`, for an unauthenticated client.
+    delegate_private_key: Explicit authorized trading key; disables owner defaults.
+    owner_address: Expected exchange-wallet identity; requires an explicit API key.
 
   Raises:
     AuthError: `public` is false and neither key was passed or found, the private key is
       invalid, or `address` is invalid or does not match the private key.
   """
+  if delegate_private_key is not None or owner_address is not None:
+    if public or private_key is not None or address is not None:
+      raise AuthError(
+        'Delegate mode cannot be combined with public, private_key or address'
+      )
+    if not delegate_private_key or not api_key or not owner_address:
+      raise AuthError(
+        'Delegate mode requires explicit delegate_private_key, owner_address and api_key'
+      )
+    if not is_address(owner_address):
+      raise AuthError('Delegate owner_address must be an EVM exchange-wallet address')
+    try:
+      delegate = Account.from_key(delegate_private_key)
+    except (ValueError, TypeError):
+      raise AuthError('Invalid EVEDEX delegate private key') from None
+    if delegate.address == to_checksum_address(owner_address):
+      raise AuthError('Delegate signer must differ from the expected owner identity')
+    return Credentials(
+      account=delegate,
+      api_key=api_key,
+      owner_address=to_checksum_address(owner_address),
+    )
   if public:
     return None
   prefix = profile.env_prefix
@@ -110,6 +145,64 @@ def resolve_credentials(
           'not supported'
         )
   return Credentials(account=account, api_key=api_key)
+
+
+@dataclass(kw_only=True)
+class DelegateAuthorization:
+  """Validate API-key identity and delegate registration before private REST calls.
+
+  Checks are shared across transports and cached only after both succeed. Backend
+  revocation remains authoritative for each subsequent trade. No login is performed.
+  """
+
+  credentials: Credentials = field(repr=False)
+  http: HttpClient = field(repr=False)
+  exchange_url: str
+  verified: bool = field(default=False, init=False)
+  lock: asyncio.Lock = field(default_factory=asyncio.Lock, init=False, repr=False)
+
+  async def ensure(self):
+    """Match the API key's exchange wallet and its registered public delegate."""
+    async with self.lock:
+      if self.verified:
+        return
+      headers = {
+        'X-API-Key': self.credentials.api_key or '',
+        'Accept': 'application/json',
+      }
+      me = unwrap(
+        await self.http.request(
+          'GET', self.exchange_url + '/api/user/me', headers=headers
+        )
+      )
+      wallet = me.get('wallet') if isinstance(me, dict) else None
+      if not isinstance(wallet, str) or not is_address(wallet):
+        raise AuthError('Delegate identity check: API account has no valid wallet')
+      if to_checksum_address(wallet) != self.credentials.owner_address:
+        raise AuthError(
+          'Delegate identity mismatch: API key belongs to a different exchange wallet'
+        )
+      delegates = unwrap(
+        await self.http.request(
+          'GET', self.exchange_url + '/api/user/oct/delegate', headers=headers
+        )
+      )
+      rows = delegates.get('list') if isinstance(delegates, dict) else None
+      account = self.credentials.account
+      if (
+        not isinstance(rows, list)
+        or account is None
+        or not any(
+          isinstance(row, dict)
+          and isinstance(row.get('delegate'), str)
+          and row['delegate'].lower() == account.address.lower()
+          for row in rows
+        )
+      ):
+        raise AuthError(
+          'Delegate signer is not authorized for this API account; enable One-Click Trading first'
+        )
+      self.verified = True
 
 
 def siwe_message(
@@ -156,7 +249,7 @@ class Session:
   WebSocket's private subscriptions), so the wallet signs in once.
   """
 
-  account: LocalAccount = field(repr=False)
+  account: LocalAccount | None = field(repr=False)
   profile: EnvironmentProfile
   http: HttpClient
   tokens: Tokens | None = field(default=None, init=False, repr=False)
@@ -194,12 +287,14 @@ class Session:
         'refreshToken': payload['token']['refreshToken'],
       }
     except (KeyError, TypeError):
-      raise ValidationError(f'Unexpected auth response: {payload!r}') from None
+      raise ValidationError('Auth response is missing its token pair') from None
     self.tokens = tokens
     self.expires_at = token_expiry(tokens['accessToken'])
 
   async def sign_in(self):
     """Sign in with Ethereum: fetch a nonce, sign the SIWE message, exchange it for tokens."""
+    if self.account is None:
+      raise AuthError('Owner wallet login required; reconnect in the browser')
     response = await self.http.request('GET', self.profile.auth_url + '/auth/nonce')
     nonce = unwrap(response)['nonce']
     message = siwe_message(

@@ -2,17 +2,45 @@
 
 from typing_extensions import Any, Mapping, TypeVar
 from dataclasses import dataclass, field
+import re
 
 from typed_core.http import HttpClient
 from typed_core.validation import validator
 
-from ..auth import Credentials, Session
+from ..auth import Credentials, DelegateAuthorization, Session
 from ..endpoint.rpc import AuthMode, RpcClient
 from ..exc import AuthError
 from ..signing import Action, sign_action
 from ..wire import dumps, unwrap
 
 T = TypeVar('T')
+
+TRADING_ACTIONS = frozenset(
+  {
+    'new_limit_order',
+    'new_market_order',
+    'new_stop_limit_order',
+    'position_close_order',
+    'new_take_profit_stop_loss',
+    'replace_limit_order',
+    'replace_stop_limit_order',
+  }
+)
+"""The only actions a delegate may sign through this transport."""
+
+DELEGATE_WRITES = (
+  ('POST', r'/api/v2/order/(limit|market|stop-limit|mass-limit/[^/]+)'),
+  ('POST', r'/api/v2/position/[^/]+/close'),
+  ('PUT', r'/api/order/[^/]+/(limit|stop-limit)'),
+  ('PUT', r'/api/order/limit/[^/]+'),
+  ('DELETE', r'/api/order/[^/]+'),
+  ('POST', r'/api/order/(mass-cancel|mass-cancel-by-id)'),
+  ('PUT', r'/api/position/[^/]+'),
+  ('POST', r'/api/tpsl/[^/]+'),
+  ('PUT', r'/api/tpsl/[^/]+/[^/]+'),
+  ('DELETE', r'/api/tpsl/[^/]+/[^/]+'),
+)
+"""Allowlisted Exchange writes; all other writes require owner mode."""
 
 
 @dataclass(kw_only=True)
@@ -29,6 +57,8 @@ class HttpRpcClient(RpcClient):
   http: HttpClient = field(default_factory=HttpClient)
   credentials: Credentials | None = None
   """`None` means unauthenticated: only `public`/`optional` requests can be sent."""
+  delegate_authorization: DelegateAuthorization | None = field(default=None, repr=False)
+  """Shared API-key identity and delegate-registration check."""
   session: Session | None = None
   """The wallet's JWT session; `None` without a wallet key."""
   chain_id: int
@@ -71,6 +101,31 @@ class HttpRpcClient(RpcClient):
       AuthError: A `private` request on a client with no usable credential for this
         service, or the venue rejected the credential.
     """
+    delegated = self.credentials is not None and self.credentials.delegated
+    if delegated:
+      if method.upper() != 'GET' and (
+        not self.accepts_api_key
+        or not any(
+          method.upper() == verb and re.fullmatch(pattern, path)
+          for verb, pattern in DELEGATE_WRITES
+        )
+      ):
+        raise AuthError(
+          'This call requires owner mode; delegate mode permits trading only'
+        )
+      if auth == 'private' and not self.accepts_api_key:
+        raise AuthError('This service requires owner mode; a delegate never logs in')
+      if auth != 'public':
+        if self.delegate_authorization is None:
+          raise AuthError('Delegate identity validation is unavailable')
+        await self.delegate_authorization.ensure()
+    if (
+      delegated
+      and self.session is not None
+      and method.upper() in ('POST', 'PUT')
+      and path not in ('/api/order/mass-cancel', '/api/order/mass-cancel-by-id')
+    ):
+      await self.session.access_token()
     headers = {'Accept': 'application/json'}
     if content is None and json is not None:
       content = dumps(json)
@@ -132,6 +187,10 @@ class HttpRpcClient(RpcClient):
     if self.credentials is None or self.credentials.account is None:
       raise AuthError(
         'Signed calls need the wallet private key; an API key cannot sign.'
+      )
+    if self.credentials.delegated and action not in TRADING_ACTIONS:
+      raise AuthError(
+        'This signature requires owner mode; delegate mode permits trading only'
       )
     return sign_action(self.credentials.account, action, body, chain_id=self.chain_id)
 

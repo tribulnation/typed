@@ -32,3 +32,7 @@ load_dotenv()
 async with Evedex.new() as client:
   me = await client.exchange.account.me()
 ```
+
+Delegate mode takes explicit `delegate_private_key`, `owner_address` and `api_key`
+arguments. It reads no owner-key environment defaults and creates no login session.
+Do not set `private_key` or `address` alongside those arguments.
