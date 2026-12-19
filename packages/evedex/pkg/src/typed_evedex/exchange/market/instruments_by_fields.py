@@ -4,24 +4,17 @@ from typing_extensions import Literal, overload
 
 from typed_evedex.schemas import Instrument
 
-from .instruments import (
-  InstrumentInfo,
-  Instruments,
-  InstrumentSummary,
-  Request,
-  Response,
-)
+from .instruments import InstrumentInfo, Instruments, Request, Response
 
-RESPONSES: dict[Literal['short', 'metrics'] | None, type] = {
+RESPONSES: dict[Literal['metrics'] | None, type] = {
   None: list[InstrumentInfo],
-  'short': list[InstrumentSummary],
   'metrics': list[Instrument],
 }
 """Response type for each `fields` value.
 
-Validating against the union of the three shapes lets pydantic pick whichever member fits
-best, so a full record that misses one field's declared type (a new enum value in one row
-is enough) silently comes back as the 12-key `short` summary, every row trimmed.
+Validating against the union of the shapes lets pydantic pick whichever member fits best,
+so a record that misses one field's declared type could silently come back as another,
+trimmed shape. (`fields='short'` is gone: mainnet refuses it.)
 """
 
 
@@ -42,17 +35,6 @@ class InstrumentsByFields(Instruments):
   @overload
   async def instruments(
     self,
-    fields: Literal['short'],
-    *,
-    instrument: str | None = None,
-    limit: int | None = None,
-    offset: int | None = None,
-    validate: bool | None = None,
-  ) -> list[InstrumentSummary]: ...
-
-  @overload
-  async def instruments(
-    self,
     fields: Literal['metrics'],
     *,
     instrument: str | None = None,
@@ -63,20 +45,20 @@ class InstrumentsByFields(Instruments):
 
   async def instruments(
     self,
-    fields: Literal['short', 'metrics'] | None = None,
+    fields: Literal['metrics'] | None = None,
     *,
     instrument: str | None = None,
     limit: int | None = None,
     offset: int | None = None,
     validate: bool | None = None,
   ) -> Response:
-    """Return every instrument registered on the exchange, including ones not open for trading. The record shape depends on `fields`: full records by default, `short` for a light summary with the funding rate, `metrics` for full records plus funding, volume and open interest (documented upstream as heavy; avoid calling it often). An instrument whose `trading` is `none` or `restricted` accepts no orders; `onlyClose` allows only closing positions and cancelling orders. Public.
+    """Return every instrument registered on the exchange, including ones not open for trading. The record shape depends on `fields`: full records by default, `metrics` for full records plus funding, volume and open interest (documented upstream as heavy; avoid calling it often). An instrument whose `trading` is `none` or `restricted` accepts no orders; `onlyClose` allows only closing positions and cancelling orders. Public.
 
     The response is validated against the shape `fields` selects, so a record that does
     not match it raises rather than coming back as another shape.
 
     Args:
-      fields: Record shape: omit for full records, `short` for summaries, `metrics` for full records with market metrics.
+      fields: Record shape: omit for full records, `metrics` for full records with market metrics.
       instrument: Instrument symbol filter, e.g. `ETHUSD`. Ignored by the venue as observed: every instrument is returned.
       limit: Maximum number of instruments to return.
       offset: Number of instruments to skip.

@@ -114,16 +114,19 @@ class TpSlLeg(TypedDict):
 class TradingSession(TypedDict):
   """One trading session of a schedule: a time window and the trading status that applies inside it."""
 
-  status: Literal[
-    'all',
-    'restricted',
-    'none',
-    'onlyClose',
-    'marketMakerOnly',
-    'closeOrMarketMaker',
-    'schedule',
-  ]
-  """Trading status during the session."""
+  status: (
+    Literal[
+      'all',
+      'restricted',
+      'none',
+      'onlyClose',
+      'marketMakerOnly',
+      'closeOrMarketMaker',
+      'schedule',
+    ]
+    | str
+  )
+  """Trading status during the session. Open: a value outside the listed ones validates as a plain string."""
   start: str
   """Session start time of day, `HH:MM:SS`, in the schedule's `timezone`."""
   end: str
@@ -773,16 +776,19 @@ class TradingSchedule(TypedDict):
   """Schedule display name."""
   timezone: str
   """IANA time zone the session times are expressed in (e.g. `Etc/UTC`)."""
-  status: Literal[
-    'all',
-    'restricted',
-    'none',
-    'onlyClose',
-    'marketMakerOnly',
-    'closeOrMarketMaker',
-    'schedule',
-  ]
-  """Default trading status when no calendar session matches."""
+  status: (
+    Literal[
+      'all',
+      'restricted',
+      'none',
+      'onlyClose',
+      'marketMakerOnly',
+      'closeOrMarketMaker',
+      'schedule',
+    ]
+    | str
+  )
+  """Default trading status when no calendar session matches. Open: a value outside the listed ones validates as a plain string."""
   days: list[TradingScheduleDay]
   """Weekly sessions, one entry per weekday."""
   specificDates: list[TradingScheduleDate]
@@ -853,10 +859,19 @@ class Instrument(InstrumentKeywords):
   """Quote (settlement) coin."""
   schedule: TradingSchedule
   """Trading calendar; applied only when `isScheduleUsed` is true."""
-  type: Literal[
-    'perpetual-futures', 'commodities', 'forex', 'cfd', 'indices', 'stocks', 'premarket'
-  ]
-  """Instrument category."""
+  type: (
+    Literal[
+      'perpetual-futures',
+      'commodities',
+      'forex',
+      'cfd',
+      'indices',
+      'stocks',
+      'premarket',
+    ]
+    | str
+  )
+  """Instrument category. Open: a value outside the listed ones validates as a plain string."""
   isPopular: bool
   """Whether the venue lists the instrument as popular."""
   minVolume: Decimal
@@ -879,8 +894,8 @@ class Instrument(InstrumentKeywords):
   """Maximum deviation of a limit price from the mark price, as a fraction (`0.05` is ±5%); orders outside are refused with `mark_price_limit_exceeded_error`."""
   leverageLimit: dict[str, Decimal]
   """Leverage tiers: maps a leverage (as a string key) to the position limit allowed at that leverage, decreasing as leverage grows."""
-  leverageChangeMode: Literal['leverage', 'initialMargin']
-  """How leverage is changed for the instrument."""
+  leverageChangeMode: Literal['leverage', 'initialMargin'] | str
+  """How leverage is changed for the instrument. Open: a value outside the listed ones validates as a plain string."""
   lotSize: Decimal
   """Lot size; the instrument's index price is `from.avgLastPrice * lotSize`."""
   priceIncrement: Decimal
@@ -913,33 +928,48 @@ class Instrument(InstrumentKeywords):
   """24-hour low price."""
   volumeBase: Decimal
   """24-hour traded volume, in the quote coin."""
-  visibility: Literal['all', 'restricted', 'none']
-  """Who can see the instrument."""
-  trading: Literal[
-    'all',
-    'restricted',
-    'none',
-    'onlyClose',
-    'marketMakerOnly',
-    'closeOrMarketMaker',
-    'schedule',
-  ]
-  """Who can trade the instrument; `onlyClose` allows only reducing positions."""
+  visibility: Literal['all', 'restricted', 'none'] | str
+  """Who can see the instrument. Open: a value outside the listed ones validates as a plain string."""
+  trading: (
+    Literal[
+      'all',
+      'restricted',
+      'none',
+      'onlyClose',
+      'marketMakerOnly',
+      'closeOrMarketMaker',
+      'schedule',
+    ]
+    | str
+  )
+  """Who can trade the instrument; `onlyClose` allows only reducing positions. Open: a value outside the listed ones validates as a plain string."""
   isScheduleUsed: bool
   """Whether `schedule` governs trading."""
-  marketState: Literal[
-    'INHERITED', 'OPEN', 'CLOSED', 'PAUSED', 'HALTED', 'PRE_OPEN_NO_CANCEL', 'PRE_OPEN'
-  ]
-  """Current trading session state."""
-  matcherState: Literal[
-    'active',
-    'request-status-fail',
-    'me-dead',
-    'db-admin-dead',
-    'manually-off',
-    'market-makers-only',
-  ]
-  """State of the matching engine for the instrument."""
+  marketState: (
+    Literal[
+      'INHERITED',
+      'OPEN',
+      'CLOSED',
+      'PAUSED',
+      'HALTED',
+      'PRE_OPEN_NO_CANCEL',
+      'PRE_OPEN',
+    ]
+    | str
+  )
+  """Current trading session state. Open: a value outside the listed ones validates as a plain string."""
+  matcherState: (
+    Literal[
+      'active',
+      'request-status-fail',
+      'me-dead',
+      'db-admin-dead',
+      'manually-off',
+      'market-makers-only',
+    ]
+    | str
+  )
+  """State of the matching engine for the instrument. Open: a value outside the listed ones validates as a plain string."""
   startDate: TimestampIso | None
   """When trading starts, or null when it already has."""
   newLabel: bool

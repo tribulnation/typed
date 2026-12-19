@@ -30,26 +30,40 @@ class InstrumentUpdate(TypedDict):
   """Slippage limit for market orders."""
   markPriceLimit: Decimal
   """Largest accepted deviation of a limit price from the mark price, as a fraction."""
-  trading: Literal[
-    'all',
-    'restricted',
-    'none',
-    'onlyClose',
-    'marketMakerOnly',
-    'closeOrMarketMaker',
-    'schedule',
-  ]
-  """Trading status: `none` and `restricted` accept no orders, `onlyClose` only closes positions and cancels orders."""
-  visibility: NotRequired[Literal['all', 'restricted', 'none']]
-  """Instrument visibility."""
+  trading: (
+    Literal[
+      'all',
+      'restricted',
+      'none',
+      'onlyClose',
+      'marketMakerOnly',
+      'closeOrMarketMaker',
+      'schedule',
+    ]
+    | str
+  )
+  """Trading status: `none` and `restricted` accept no orders, `onlyClose` only closes positions and cancels orders. Open: a value outside the listed ones validates as a plain string."""
+  visibility: NotRequired[Literal['all', 'restricted', 'none'] | str]
+  """Instrument visibility. Open: a value outside the listed ones validates as a plain string."""
   isScheduleUsed: bool
   """Whether a trading schedule governs the instrument."""
-  marketState: Literal[
-    'INHERITED', 'OPEN', 'CLOSED', 'PAUSED', 'HALTED', 'PRE_OPEN_NO_CANCEL', 'PRE_OPEN'
-  ]
-  """Trading session state."""
-  matcherState: Literal['active', 'request-status-fail', 'me-dead', 'db-admin-dead']
-  """Matching-engine state for the instrument."""
+  marketState: (
+    Literal[
+      'INHERITED',
+      'OPEN',
+      'CLOSED',
+      'PAUSED',
+      'HALTED',
+      'PRE_OPEN_NO_CANCEL',
+      'PRE_OPEN',
+    ]
+    | str
+  )
+  """Trading session state. Open: a value outside the listed ones validates as a plain string."""
+  matcherState: (
+    Literal['active', 'request-status-fail', 'me-dead', 'db-admin-dead'] | str
+  )
+  """Matching-engine state for the instrument. Open: a value outside the listed ones validates as a plain string."""
   newLabel: bool
   """Whether the instrument is labelled new."""
   closePrice: Decimal
