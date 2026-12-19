@@ -40,11 +40,12 @@ how_tos:
   - title: Fetch market data
     body: Order books, candles, tickers, trades, and the tradable pair list -- all public, no credentials needed.
     code: |
-      ticker = await client.spot.market_data.ticker(pair='XBTUSD')       # last price
-      book = await client.spot.market_data.depth(pair='XBTUSD', count=10)  # order book
-      candles = await client.spot.market_data.ohlc(pair='XBTUSD', interval=60)  # candles
-      trades = await client.spot.market_data.trades(pair='XBTUSD')       # recent trades
-      pairs = await client.spot.market_data.asset_pairs()                # tradable pairs
+      async with Kraken.new(public=True) as client:
+        ticker = await client.spot.market_data.ticker(pair='XBTUSD')       # last price
+        book = await client.spot.market_data.depth(pair='XBTUSD', count=10)  # order book
+        candles = await client.spot.market_data.ohlc(pair='XBTUSD', interval=60)  # candles
+        trades = await client.spot.market_data.trades(pair='XBTUSD')       # recent trades
+        pairs = await client.spot.market_data.asset_pairs()                # tradable pairs
 
   - title: Listen to streams
     body: Subscribe to public channels (ticker, book, trades) or the private `balances`/`executions` feed over WebSocket v2.

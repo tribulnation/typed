@@ -22,7 +22,7 @@
   <a href="https://tribulnation.com/typed/kraken">
     <img src="https://img.shields.io/badge/docs-live-black" alt="Docs">
   </a>
-  <a href="LICENSE">
+  <a href="https://github.com/tribulnation/typed/blob/main/packages/kraken/LICENSE">
     <img src="https://img.shields.io/pypi/l/typed-kraken.svg" alt="License">
   </a>
 </p>
@@ -35,11 +35,16 @@
 ---
 
 ```python
+import asyncio
+
 from typed_kraken import Kraken
 
-async with Kraken.new(public=True) as client:
-  ticker = await client.spot.market_data.ticker(pair='XBTUSD')
-  print(ticker)
+async def main():
+  async with Kraken.new(public=True) as client:
+    ticker = await client.spot.market_data.ticker(pair='XBTUSD')
+    print(ticker)
+
+asyncio.run(main())
 ```
 
 ## Why Typed Kraken?
@@ -87,4 +92,4 @@ Typed Kraken follows the principles outlined in [this blog post](https://tribuln
 
 ## License
 
-MIT -- see [LICENSE](LICENSE).
+MIT -- see [LICENSE](https://github.com/tribulnation/typed/blob/main/packages/kraken/LICENSE).
