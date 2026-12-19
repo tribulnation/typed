@@ -73,6 +73,13 @@ class EarnStrategyLockTypeInstant(TypedDict):
   """Interval, in seconds, at which rewards are distributed and credited to the user's ledger."""
 
 
+class EarnStrategyLockTypeTimed(TypedDict):
+  """A lock type Kraken returns live but publishes no response shape for: upstream lists `timed` only in the request's `lock_type` filter enum. Only the discriminator is modelled: any other keys the venue sends on a timed lock are undocumented and are dropped by response validation (call with `validate=False` to see them raw)."""
+
+  type: NotRequired[Literal['timed']]
+  """Discriminator identifying this lock-type variant."""
+
+
 class EarnStrategyYieldSourceOffChain(TypedDict):
   """Funds are put to work in another, off-chain yield-generation mechanism."""
 
@@ -119,7 +126,10 @@ class EarnStrategy(TypedDict):
   asset: NotRequired[str]
   """The asset this strategy allocates."""
   lock_type: (
-    EarnStrategyLockTypeFlex | EarnStrategyLockTypeBonded | EarnStrategyLockTypeInstant
+    EarnStrategyLockTypeFlex
+    | EarnStrategyLockTypeBonded
+    | EarnStrategyLockTypeTimed
+    | EarnStrategyLockTypeInstant
   )
   """How this strategy locks allocated funds."""
   apr_estimate: NotRequired[EarnStrategyAprEstimate | None]
