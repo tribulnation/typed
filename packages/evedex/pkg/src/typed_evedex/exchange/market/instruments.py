@@ -21,8 +21,8 @@ class InstrumentInfoLabel(TypedDict):
 
 
 class Request(TypedDict):
-  fields: NotRequired[Literal['short', 'metrics']]
-  """Record shape: omit for full records, `short` for summaries, `metrics` for full records with market metrics."""
+  fields: NotRequired[Literal['metrics']]
+  """Record shape: omit for full records, `metrics` for full records with market metrics."""
   instrument: NotRequired[str]
   """Instrument symbol filter, e.g. `ETHUSD`. Ignored by the venue as observed: every instrument is returned."""
   limit: NotRequired[int]
@@ -38,41 +38,6 @@ class InstrumentMarginTier(TypedDict):
   """Maintenance margin rate for this tier, as a fraction of position notional."""
   deviance: Decimal
   """Amount deducted from notional × `percent` in this tier, so tiers join continuously."""
-
-
-InstrumentSummaryKeywords = TypedDict(
-  'InstrumentSummaryKeywords', {'from': InstrumentBaseCoin}
-)
-"""
-- `from`: Base coin, with its average last price (index price = `avgLastPrice` × `lotSize`).
-"""
-
-
-class InstrumentSummary(InstrumentSummaryKeywords):
-  """A light instrument summary with the current funding rate."""
-
-  id: str
-  """Instrument id, e.g. `btc-usd`."""
-  name: str
-  """Instrument symbol used by every other call, e.g. `BTCUSD`."""
-  displayName: str
-  """Display name."""
-  to: InstrumentQuoteCoin
-  """Quote coin."""
-  priceIncrement: Decimal
-  """Price tick size."""
-  lastPrice: Decimal
-  """Last trade price."""
-  markPrice: Decimal
-  """Mark price."""
-  visibility: Literal['all', 'restricted', 'none']
-  """Who can see the instrument."""
-  fees: TradingFees
-  """Trading fee rates on this instrument."""
-  fundingRate: Decimal
-  """Current funding rate."""
-  fundingRateCreatedAt: TimestampIso
-  """When the current funding rate was set."""
 
 
 InstrumentInfoKeywords = TypedDict(
@@ -96,18 +61,27 @@ class InstrumentInfo(InstrumentInfoKeywords):
   """Quote coin."""
   schedule: TradingSchedule
   """Trading schedule."""
-  type: Literal[
-    'perpetual-futures', 'commodities', 'forex', 'cfd', 'indices', 'stocks', 'premarket'
-  ]
-  """Instrument type."""
+  type: (
+    Literal[
+      'perpetual-futures',
+      'commodities',
+      'forex',
+      'cfd',
+      'indices',
+      'stocks',
+      'premarket',
+    ]
+    | str
+  )
+  """Instrument type. Open: a value outside the listed ones validates as a plain string."""
   maxLeverage: int
   """Maximum leverage."""
   leverageLimitFlex: bool
   """Leverage-limit flexibility flag. Not documented upstream."""
   leverageLimit: dict[str, Decimal]
   """Maximum position notional per leverage, keyed by leverage (e.g. `"10"`)."""
-  leverageChangeMode: Literal['leverage', 'initialMargin']
-  """Whether leverage is set as a leverage or as an initial margin."""
+  leverageChangeMode: Literal['leverage', 'initialMargin'] | str
+  """Whether leverage is set as a leverage or as an initial margin. Open: a value outside the listed ones validates as a plain string."""
   lotSize: Decimal
   """Lot size; also the multiplier turning `from.avgLastPrice` into the index price."""
   priceIncrement: Decimal
@@ -138,33 +112,48 @@ class InstrumentInfo(InstrumentInfoKeywords):
   """Fat-finger price protection band, in price units."""
   markPriceLimit: Decimal
   """Largest accepted distance of a limit price from the mark price, as a fraction."""
-  visibility: Literal['all', 'restricted', 'none']
-  """Who can see the instrument."""
-  trading: Literal[
-    'all',
-    'restricted',
-    'none',
-    'onlyClose',
-    'marketMakerOnly',
-    'closeOrMarketMaker',
-    'schedule',
-  ]
-  """Trading availability: `none`/`restricted` accept no orders, `onlyClose` only closing and cancelling."""
+  visibility: Literal['all', 'restricted', 'none'] | str
+  """Who can see the instrument. Open: a value outside the listed ones validates as a plain string."""
+  trading: (
+    Literal[
+      'all',
+      'restricted',
+      'none',
+      'onlyClose',
+      'marketMakerOnly',
+      'closeOrMarketMaker',
+      'schedule',
+    ]
+    | str
+  )
+  """Trading availability: `none`/`restricted` accept no orders, `onlyClose` only closing and cancelling. Open: a value outside the listed ones validates as a plain string."""
   isScheduleUsed: bool
   """Whether trading follows `schedule`."""
-  marketState: Literal[
-    'INHERITED', 'OPEN', 'CLOSED', 'PAUSED', 'HALTED', 'PRE_OPEN_NO_CANCEL', 'PRE_OPEN'
-  ]
-  """Current trading-session state."""
-  matcherState: Literal[
-    'active',
-    'request-status-fail',
-    'me-dead',
-    'db-admin-dead',
-    'manually-off',
-    'market-makers-only',
-  ]
-  """State of the matching engine serving this instrument."""
+  marketState: (
+    Literal[
+      'INHERITED',
+      'OPEN',
+      'CLOSED',
+      'PAUSED',
+      'HALTED',
+      'PRE_OPEN_NO_CANCEL',
+      'PRE_OPEN',
+    ]
+    | str
+  )
+  """Current trading-session state. Open: a value outside the listed ones validates as a plain string."""
+  matcherState: (
+    Literal[
+      'active',
+      'request-status-fail',
+      'me-dead',
+      'db-admin-dead',
+      'manually-off',
+      'market-makers-only',
+    ]
+    | str
+  )
+  """State of the matching engine serving this instrument. Open: a value outside the listed ones validates as a plain string."""
   updatedAt: TimestampIso
   """Last update time; compare snapshots by it."""
   startDate: TimestampIso | None
@@ -180,25 +169,25 @@ class InstrumentInfo(InstrumentInfoKeywords):
   """Trading fee rates on this instrument."""
 
 
-Response = list[InstrumentInfo] | list[InstrumentSummary] | list[Instrument]
+Response = list[InstrumentInfo] | list[Instrument]
 
 
 class Instruments(RpcEndpoint):
-  """Return every instrument registered on the exchange, including ones not open for trading. The record shape depends on `fields`: full records by default, `short` for a light summary with the funding rate, `metrics` for full records plus funding, volume and open interest (documented upstream as heavy; avoid calling it often). An instrument whose `trading` is `none` or `restricted` accepts no orders; `onlyClose` allows only closing positions and cancelling orders. Public."""
+  """Return every instrument registered on the exchange, including ones not open for trading. The record shape depends on `fields`: full records by default, `metrics` for full records plus funding, volume and open interest (documented upstream as heavy; avoid calling it often). An instrument whose `trading` is `none` or `restricted` accepts no orders; `onlyClose` allows only closing positions and cancelling orders. Public."""
 
   async def instruments(
     self,
-    fields: Literal['short', 'metrics'] | None = None,
+    fields: Literal['metrics'] | None = None,
     *,
     instrument: str | None = None,
     limit: int | None = None,
     offset: int | None = None,
     validate: bool | None = None,
   ) -> Response:
-    """Return every instrument registered on the exchange, including ones not open for trading. The record shape depends on `fields`: full records by default, `short` for a light summary with the funding rate, `metrics` for full records plus funding, volume and open interest (documented upstream as heavy; avoid calling it often). An instrument whose `trading` is `none` or `restricted` accepts no orders; `onlyClose` allows only closing positions and cancelling orders. Public.
+    """Return every instrument registered on the exchange, including ones not open for trading. The record shape depends on `fields`: full records by default, `metrics` for full records plus funding, volume and open interest (documented upstream as heavy; avoid calling it often). An instrument whose `trading` is `none` or `restricted` accepts no orders; `onlyClose` allows only closing positions and cancelling orders. Public.
 
     Args:
-      fields: Record shape: omit for full records, `short` for summaries, `metrics` for full records with market metrics.
+      fields: Record shape: omit for full records, `metrics` for full records with market metrics.
       instrument: Instrument symbol filter, e.g. `ETHUSD`. Ignored by the venue as observed: every instrument is returned.
       limit: Maximum number of instruments to return.
       offset: Number of instruments to skip.
