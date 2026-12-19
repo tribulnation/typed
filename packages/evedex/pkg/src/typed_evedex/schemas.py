@@ -115,7 +115,13 @@ class TradingSession(TypedDict):
   """One trading session of a schedule: a time window and the trading status that applies inside it."""
 
   status: Literal[
-    'all', 'restricted', 'none', 'onlyClose', 'marketMakerOnly', 'schedule'
+    'all',
+    'restricted',
+    'none',
+    'onlyClose',
+    'marketMakerOnly',
+    'closeOrMarketMaker',
+    'schedule',
   ]
   """Trading status during the session."""
   start: str
@@ -768,7 +774,13 @@ class TradingSchedule(TypedDict):
   timezone: str
   """IANA time zone the session times are expressed in (e.g. `Etc/UTC`)."""
   status: Literal[
-    'all', 'restricted', 'none', 'onlyClose', 'marketMakerOnly', 'schedule'
+    'all',
+    'restricted',
+    'none',
+    'onlyClose',
+    'marketMakerOnly',
+    'closeOrMarketMaker',
+    'schedule',
   ]
   """Default trading status when no calendar session matches."""
   days: list[TradingScheduleDay]
@@ -904,7 +916,13 @@ class Instrument(InstrumentKeywords):
   visibility: Literal['all', 'restricted', 'none']
   """Who can see the instrument."""
   trading: Literal[
-    'all', 'restricted', 'none', 'onlyClose', 'marketMakerOnly', 'schedule'
+    'all',
+    'restricted',
+    'none',
+    'onlyClose',
+    'marketMakerOnly',
+    'closeOrMarketMaker',
+    'schedule',
   ]
   """Who can trade the instrument; `onlyClose` allows only reducing positions."""
   isScheduleUsed: bool

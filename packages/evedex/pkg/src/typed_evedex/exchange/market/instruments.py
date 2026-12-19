@@ -141,7 +141,13 @@ class InstrumentInfo(InstrumentInfoKeywords):
   visibility: Literal['all', 'restricted', 'none']
   """Who can see the instrument."""
   trading: Literal[
-    'all', 'restricted', 'none', 'onlyClose', 'marketMakerOnly', 'schedule'
+    'all',
+    'restricted',
+    'none',
+    'onlyClose',
+    'marketMakerOnly',
+    'closeOrMarketMaker',
+    'schedule',
   ]
   """Trading availability: `none`/`restricted` accept no orders, `onlyClose` only closing and cancelling."""
   isScheduleUsed: bool

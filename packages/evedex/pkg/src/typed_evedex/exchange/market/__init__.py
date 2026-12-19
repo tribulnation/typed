@@ -2,14 +2,20 @@
 from .coins import Coins
 from .info import Info
 from .instrument import InstrumentEndpoint
-from .instruments import Instruments
+from .instruments_by_fields import InstrumentsByFields
 from .order_book import OrderBookEndpoint
 from .recent_trades import RecentTrades
 from .trades import Trades
 
 
 class Market(
-  Coins, Info, InstrumentEndpoint, Instruments, OrderBookEndpoint, RecentTrades, Trades
+  Coins,
+  Info,
+  InstrumentEndpoint,
+  InstrumentsByFields,
+  OrderBookEndpoint,
+  RecentTrades,
+  Trades,
 ):
   """Public market data: matching-engine state, instruments, order books, recent trades and coin index prices.
 

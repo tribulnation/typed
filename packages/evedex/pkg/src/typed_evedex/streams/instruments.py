@@ -31,7 +31,13 @@ class InstrumentUpdate(TypedDict):
   markPriceLimit: Decimal
   """Largest accepted deviation of a limit price from the mark price, as a fraction."""
   trading: Literal[
-    'all', 'restricted', 'none', 'onlyClose', 'marketMakerOnly', 'schedule'
+    'all',
+    'restricted',
+    'none',
+    'onlyClose',
+    'marketMakerOnly',
+    'closeOrMarketMaker',
+    'schedule',
   ]
   """Trading status: `none` and `restricted` accept no orders, `onlyClose` only closes positions and cancels orders."""
   visibility: NotRequired[Literal['all', 'restricted', 'none']]
