@@ -58,7 +58,7 @@ def action_hash(
   expires_after: int | None,
 ) -> bytes:
   """Build the Hyperliquid L1 action hash used for signing."""
-  data: bytes = msgpack.packb(action)  # type: ignore
+  data: bytes = msgpack.packb(action)  # pyright: ignore[reportAssignmentType]
   data += nonce.to_bytes(8, 'big')
   if vault_address is None:
     data += b'\x00'
