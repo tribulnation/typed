@@ -323,9 +323,21 @@ class CentrifugoConnection(
     command: dict[str, Any] = {'channel': channel}
     if params is not None and params['private']:
       if self.session is None:
-        raise AuthError('Private channels need the wallet private key (a JWT session).')
+        raise AuthError(
+          'Private channels require an owner JWT session; delegate mode has no private stream. Use REST fill history with application-owned reconciliation.'
+        )
       command['data'] = {'accessToken': await self.session.access_token()}
     reply = await self.rpc_request({'subscribe': command})
+    if (
+      'error' in reply
+      and reply['error']['code'] == TOKEN_EXPIRED
+      and params is not None
+      and params['private']
+      and self.session is not None
+    ):
+      token = command['data']['accessToken']
+      command['data'] = {'accessToken': await self.session.rejected(token)}
+      reply = await self.rpc_request({'subscribe': command})
     if 'error' in reply:
       raise_error(reply['error'], channel=channel)
     return reply
@@ -487,7 +499,9 @@ class SocketStreamClient(StreamClient):
       """Resolve the account id, then subscribe with the session token."""
       session = self.conn.session
       if session is None:
-        raise AuthError('Private channels need the wallet private key (a JWT session).')
+        raise AuthError(
+          'Private channels require an owner JWT session; delegate mode has no private stream. Use REST fill history with application-owned reconciliation.'
+        )
       exchange_id = await session.user_exchange_id()
       name = self.channel_name(f'{channel}-{exchange_id}', 'exchange')
       return await self.conn.subscribe(name, {'private': True}).connect()
