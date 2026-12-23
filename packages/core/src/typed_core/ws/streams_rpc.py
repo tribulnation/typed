@@ -95,11 +95,6 @@ class StreamsRpc(Socket, Generic[Request, Reply, Notification, SubscriptionParam
     else:
       raise ValueError(f'Frame routed raw is not a subscription notification: {msg!r}')
 
-  async def __aexit__(self, exc_type, exc_value, traceback):
-    await super().__aexit__(exc_type, exc_value, traceback)
-    self.subscriptions.clear()
-    self.replies.clear()
-
   def connection_closed(self, ctx: Context):
     """Forget the closed connection's subscriptions and fail its pending replies."""
     self.subscriptions.clear()

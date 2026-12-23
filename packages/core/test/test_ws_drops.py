@@ -405,6 +405,22 @@ async def test_nothing_reconnects_after_the_owner_closes(venue: Venue, client_cl
 
 
 @pytest.mark.parametrize('client_class', STREAMS)
+async def test_a_stream_opened_while_the_owner_closes_keeps_its_messages(venue: Venue, client_class):
+  client = client_class(venue.url)
+  await client.subscribe('a')
+  closed = venue.connections[0]
+  closed.transport.pause_reading()  # holds back the server's side of the close handshake
+  closing = asyncio.create_task(client.__aexit__(None, None, None))
+  await asyncio.sleep(0)
+  stream = await client.subscribe('b')
+  closed.transport.resume_reading()
+  await closing
+  await venue.publish('b', 1)
+  assert await asyncio.wait_for(anext(aiter(stream)), TIMEOUT) == 1
+  await client.__aexit__(None, None, None)
+
+
+@pytest.mark.parametrize('client_class', STREAMS)
 @pytest.mark.parametrize('order', ['close_first', 'cancel_first'])
 async def test_a_cancelled_consumer_ends_cancelled_when_the_owner_closes(
   venue: Venue, client_class, order

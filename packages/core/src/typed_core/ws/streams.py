@@ -76,10 +76,6 @@ class Streams(Socket, Generic[Notification, SubscriptionParams, SubscriptionRepl
     else:
       raise ValueError(f'Frame routed raw is not a subscription notification: {msg!r}')
 
-  async def __aexit__(self, exc_type, exc_value, traceback):
-    await super().__aexit__(exc_type, exc_value, traceback)
-    self.subscriptions.clear()
-
   def connection_closed(self, ctx: Context):
     """Forget the closed connection's subscriptions; its streams raise `NetworkError`."""
     self.subscriptions.clear()
