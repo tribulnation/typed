@@ -35,14 +35,14 @@ class EpochConverter(TimeConverter[int]):
     """Create a converter for nanosecond epoch timestamps."""
     return cls(unit=1e9, tz=tz)
 
-  def parse(self, value: int | float | str) -> datetime:
+  def parse(self, value: int | float | Decimal | str) -> datetime:
     """Parse an epoch timestamp into a `datetime`.
 
     Args:
       value: The epoch timestamp. Some venues serialize it as a numeral string rather
         than a bare number (binance's `options.market.open_interest.timestamp`),
         others as a fractional number (kraken's `trades_history` `time`).
-        Integer and string inputs avoid floating-point conversion. Submicrosecond
+        Integer, `Decimal` and string inputs avoid floating-point conversion. Submicrosecond
         values round to the nearest representable microsecond, with ties to even.
 
     Raises:
@@ -50,7 +50,7 @@ class EpochConverter(TimeConverter[int]):
         non-nullable field), so pydantic reports it as a validation failure instead of
         a `TypeError` escaping the `BeforeValidator`.
     """
-    if isinstance(value, bool) or not isinstance(value, int | float | str):
+    if isinstance(value, bool) or not isinstance(value, int | float | Decimal | str):
       raise ValueError(
         f'epoch timestamp must be a number or numeral string, got {type(value).__name__}'
       )
