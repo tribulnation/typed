@@ -8,6 +8,7 @@ from no fractional digits to nanoseconds (kraken's `post_trade`: `...123456789Z`
 """
 
 from datetime import date, datetime, timezone, timedelta
+from decimal import Decimal
 from pydantic import TypeAdapter
 import pytest
 
@@ -223,6 +224,12 @@ def test_nanoseconds_round_to_datetime_precision(epoch: str, microsecond: int):
   """Unrepresentable submicroseconds round deterministically, never through float."""
   parsed = EpochConverter.nanoseconds(tz=timezone.utc).parse(epoch)
   assert parsed == datetime(2023, 7, 6, 18, 53, 17, microsecond, tzinfo=timezone.utc)
+
+
+def test_epoch_decimals_parse_exactly():
+  """JSON decoded with `parse_float=Decimal` gives a fractional epoch as a `Decimal`."""
+  dt = EpochConverter.seconds(tz=timezone.utc).parse(Decimal('1700000000.123456'))
+  assert dt == datetime(2023, 11, 14, 22, 13, 20, 123456, tzinfo=timezone.utc)
 
 
 def test_dump_fractional_seconds_keeps_truncation_toward_zero():
