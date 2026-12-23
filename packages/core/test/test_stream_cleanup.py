@@ -1,6 +1,7 @@
 """Cancellation and unsubscribe must finish every task created by stream reads."""
 
 import asyncio
+from dataclasses import dataclass, field
 from datetime import timedelta
 from unittest.mock import Mock
 
@@ -168,16 +169,15 @@ async def test_normal_stream_reads_keep_values_and_unsubscribe_cleanly(client_cl
     await cleanup(baseline)
 
 
+@dataclass
 class Recording:
   """Record the requests, and optionally cancel the subscriber as one is answered."""
 
-  def __init__(self, error: Exception | None = None, **kwargs):
-    """Fail every unsubscribe with `error`, if given."""
-    super().__init__(url='wss://example.invalid', **kwargs)
-    self.requests: list[str] = []
-    self.answered = asyncio.Event()
-    self.subscriber: asyncio.Task | None = None
-    self.error = error
+  error: Exception | None = field(default=None, kw_only=True)
+  """Raised by every unsubscribe."""
+  requests: list[str] = field(default_factory=list, init=False)
+  answered: asyncio.Event = field(default_factory=asyncio.Event, init=False)
+  subscriber: asyncio.Task | None = field(default=None, init=False)
 
   async def request_subscription(self, channel: str, params=None):
     """Acknowledge once `answered` is set, cancelling the subscriber in the same step."""
@@ -193,10 +193,12 @@ class Recording:
       raise self.error
 
 
+@dataclass
 class RecordingStreams(Recording, FakeStreams):
   """`Streams` with recorded requests."""
 
 
+@dataclass
 class RecordingStreamsRpc(Recording, FakeStreamsRpc):
   """`StreamsRpc` with recorded requests."""
 
@@ -214,7 +216,7 @@ async def subscribe(client: RecordingStreams | RecordingStreamsRpc):
 async def test_subscribe_cancelled_after_its_reply_is_undone(client_class, error):
   """The venue has the subscription and the caller has no stream, so it is unsubscribed."""
   baseline = asyncio.all_tasks()
-  client = client_class(error)
+  client = client_class(url='wss://example.invalid', error=error)
   client.ctx_future.set_result(context())
   try:
     client.subscriber = asyncio.create_task(subscribe(client))
@@ -231,7 +233,7 @@ async def test_subscribe_cancelled_after_its_reply_is_undone(client_class, error
 async def test_subscribe_cancelled_before_its_reply_sends_nothing_more(client_class):
   """An unanswered request is left to the client: its reply could be taken for another's."""
   baseline = asyncio.all_tasks()
-  client = client_class()
+  client = client_class(url='wss://example.invalid')
   client.ctx_future.set_result(context())
   try:
     subscriber = asyncio.create_task(subscribe(client))
@@ -250,7 +252,7 @@ async def test_subscribe_cancelled_before_its_reply_sends_nothing_more(client_cl
 async def test_undoing_a_cancelled_subscribe_is_bounded(client_class, monkeypatch):
   """A venue that never answers the unsubscribe does not hold up the cancellation."""
   baseline = asyncio.all_tasks()
-  client = client_class(timeout=timedelta(milliseconds=20))
+  client = client_class(url='wss://example.invalid', timeout=timedelta(milliseconds=20))
   client.ctx_future.set_result(context())
   monkeypatch.setattr(client, 'request_unsubscription', lambda *_: background())
   try:
