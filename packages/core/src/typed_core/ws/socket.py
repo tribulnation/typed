@@ -443,6 +443,8 @@ class Socket(ABC):
       # cancelled. The shared listener/pinger belong to the socket, not this call.
       task.cancel()
       await asyncio.gather(task, return_exceptions=True)
-    if ctx.listener in done or ctx.pinger in done:
+    # A result that arrived together with the drop still counts.
+    finished = task in done and not task.cancelled() and task.exception() is None
+    if not finished and (ctx.listener in done or ctx.pinger in done):
       raise ctx.failure()
     return task.result()
