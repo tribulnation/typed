@@ -37,6 +37,8 @@ class SerialReplies(Generic[Reply]):
   """
   replies: asyncio.Queue[Reply] = field(default_factory=asyncio.Queue, init=False, repr=False)
   lock: asyncio.Lock = field(default_factory=asyncio.Lock, init=False, repr=False)
+  unanswered: int = field(default=0, init=False, repr=False)
+  """Requests sent whose reply has not arrived, cancelled ones included."""
 
   @abstractmethod
   async def send(self, msg: object):
@@ -46,15 +48,24 @@ class SerialReplies(Generic[Reply]):
     """Discard replies left over from a closed connection, so none answers a later request."""
     while not self.replies.empty():
       self.replies.get_nowait()
+    self.unanswered = 0
     if (parent := getattr(super(), 'connection_closed', None)) is not None:
       parent(ctx)
 
   async def request(self, msg: object) -> Reply:
-    """Send `msg` and return the next reply, serialized against concurrent callers.
+    """Send `msg` and return its reply, serialized against concurrent callers.
+
+    The reply to a request that was cancelled still arrives: it is discarded. If it never
+    arrives, later requests wait until the connection is replaced.
 
     Args:
       msg: Message to send.
     """
     async with self.lock:
       await self.send(msg)
-      return await self.replies.get()
+      self.unanswered += 1
+      while True:
+        reply = await self.replies.get()
+        self.unanswered = max(self.unanswered - 1, 0)
+        if self.unanswered == 0:
+          return reply
