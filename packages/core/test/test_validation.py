@@ -31,3 +31,8 @@ def test_pydantic_error_stays_on_cause():
     validator(Row).python({})
   assert isinstance(info.value.__cause__, pydantic.ValidationError)
   assert info.value.__cause__.errors()[0]['loc'] == ('price',)
+
+
+def test_unions_and_none():
+  assert validator(int | str).python('a') == 'a'
+  assert validator(None).python(None) is None

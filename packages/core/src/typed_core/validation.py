@@ -1,4 +1,5 @@
 from functools import lru_cache
+from types import UnionType
 from typing_extensions import TypeVar, Generic, TypedDict as _TypedDict, Any
 import pydantic
 from .exceptions import ValidationError
@@ -11,7 +12,7 @@ class TypedDict(_TypedDict):
 
 
 @lru_cache(maxsize=None)
-def _adapter(Type: type) -> pydantic.TypeAdapter:
+def _adapter(Type: Any) -> pydantic.TypeAdapter:
   """Build a `TypeAdapter` for `Type`, cached so every `validator(Type)` call site after the first reuses it."""
   return pydantic.TypeAdapter(Type)
 
@@ -30,7 +31,7 @@ class validator(Generic[T]):
   other endpoints sharing the same response type) reuses the cached adapter.
   """
 
-  def __init__(self, Type: type[T]):
+  def __init__(self, Type: type[T] | UnionType | None):
     self.adapter = _adapter(Type)
 
   def json(self, data: str | bytes | bytearray) -> T:
