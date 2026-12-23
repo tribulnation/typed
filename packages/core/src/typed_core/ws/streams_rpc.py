@@ -1,5 +1,6 @@
 from typing_extensions import Literal, TypedDict, AsyncIterable, TypeVar, Generic, Any, Callable
 from abc import abstractmethod
+from contextlib import suppress
 from dataclasses import dataclass, field
 import asyncio
 
@@ -177,10 +178,29 @@ class StreamsRpc(Socket, Generic[Request, Reply, Notification, SubscriptionParam
       if self.latest.get(channel) is queue:
         del self.latest[channel]
 
+    subscribed = False
+
+    async def request() -> SubscriptionReply:
+      """Request the subscription, noting that it was accepted."""
+      nonlocal subscribed
+      reply = await self.request_subscription(subscription_channel, params)
+      subscribed = True
+      return reply
+
     try:
-      reply = await self.wait(self.request_subscription(subscription_channel, params), ctx=ctx)
+      reply = await self.wait(request(), ctx=ctx)
     except BaseException:
-      forget()
+      try:
+        if subscribed:
+          # Nobody gets the stream, so nobody else can unsubscribe. Failing to, or a venue
+          # that never answers, must not replace or hold up the cancellation.
+          with suppress(Exception):
+            await asyncio.wait_for(
+              self.wait(self.request_unsubscription(subscription_channel, params), ctx=ctx),
+              self.timeout.total_seconds(),
+            )
+      finally:
+        forget()
       raise
 
     unsubscribed = asyncio.Future[UnsubscriptionReply | None]()
