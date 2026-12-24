@@ -32,6 +32,8 @@ class MarketOrderRequest(TypedDict):
   """Maximum slippage, in percent (`1` = 1%). Defaults to 1."""
   clientId: NotRequired[str]
   """Idempotency key: re-sending the same order with it returns the existing order; a different order with a used one answers `409 IDEMPOTENCY_CONFLICT`."""
+  counterTrade: NotRequired[bool]
+  """Open as a counter trade, with reduced fees: it must lower the market's skew and stay within the market's `counterTrade.maxLeverage`. Only the part that lowers the skew is opened, so read the size from the fill. Not available with `reduceOnly`. Defaults to false."""
 
 
 class TriggerOrderRequest(TypedDict):
@@ -59,6 +61,8 @@ class TriggerOrderRequest(TypedDict):
   """Maximum slippage, in percent (`1` = 1%). Defaults to 1."""
   clientId: NotRequired[str]
   """Idempotency key: re-sending the same order with it returns the existing order; a different order with a used one answers `409 IDEMPOTENCY_CONFLICT`."""
+  counterTrade: NotRequired[bool]
+  """Open as a counter trade, with reduced fees, within the market's `counterTrade.maxLeverage`. Judged only when the order triggers, which it stays open for if it would not lower the market's skew. Defaults to false."""
 
 
 Request = MarketOrderRequest | TriggerOrderRequest

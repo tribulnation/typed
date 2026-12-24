@@ -35,7 +35,8 @@ async with GTrade.new() as client:
     print(position['entryPrice'], position['markPrice'], position['liquidationPrice'], position['unrealizedPnl'])
 ```
 
-Positions are isolated margin. PnL and fees are in the collateral token.
+Positions are isolated margin. `collateral` is in the collateral token; the venue does not
+document the unit of `unrealizedPnl`, `fundingFee` or `borrowingFee`, nor of a fill's `pnl`.
 
 ## Open Orders & One Order
 
@@ -89,6 +90,7 @@ async with GTrade.new(public=True) as client:
   print(len(open_trades), stats['totalTrades'], [row['action'] for row in history['data']])
 ```
 
-Backend trades are raw contract-precision integers; Backend Global values are floats (see
+Backend trades are raw contract-precision integers; Backend Global trades are `Decimal`,
+its statistics floats (see
 [Numbers & Precision](../reference/numbers.md)). `traders.batch_history` and
 `traders.batch_stats` read up to 50 addresses at once.

@@ -15,6 +15,8 @@ from .types import (
   timestamp_seconds,
   TimestampIso,
   timestamp_iso,
+  DateIso,
+  date_iso,
 )
 from .chains import Chain
 
@@ -33,5 +35,7 @@ __all__ = [
   'timestamp_seconds',
   'TimestampIso',
   'timestamp_iso',
+  'DateIso',
+  'date_iso',
   'Chain',
 ]

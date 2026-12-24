@@ -2,13 +2,16 @@
 from .book import Book
 from .candles import Candles
 from .funding import FundingEndpoint
+from .funding_quote import FundingQuoteEndpoint
 from .get import Get
 from .list import List
 from .prices import Prices
 from .trades import Trades
 
 
-class Markets(Book, Candles, FundingEndpoint, Get, List, Prices, Trades):
+class Markets(
+  Book, Candles, FundingEndpoint, FundingQuoteEndpoint, Get, List, Prices, Trades
+):
   """Public market data: markets, the virtual order book, candles, recent trades, funding and prices.
 
   References:

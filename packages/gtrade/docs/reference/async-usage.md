@@ -29,8 +29,8 @@ async with GTrade.new(public=True) as client:
 ```
 
 Entering the root client is the only thing you do. Every surface underneath (`trading`,
-`backend`, `backend_global`, `pricing`, and each one's WebSocket) opens lazily the first
-time it is used, and leaving the block closes everything that was opened. You never enter a
+`hyperliquid`, `backend`, `backend_global`, `pricing`) and every WebSocket opens lazily the
+first time it is used, and leaving the block closes everything that was opened. You never enter a
 sub-client yourself.
 
 ## Streams
@@ -61,12 +61,12 @@ async with GTrade.new(public=True) as client:
   await trades.unsubscribe()
 ```
 
-Subscriptions on the same feed share one connection: the Trading API, the per-chain backend
-and pricing each use a single WebSocket per client.
+Subscriptions on the same feed share one connection: the Trading API, the
+Hyperliquid-compatible API, the per-chain backend and pricing each use a single WebSocket per client.
 
 ## Several Surfaces at Once
 
-The four surfaces are independent services, so their calls run concurrently:
+The five surfaces are independent services, so their calls run concurrently:
 
 ```python
 import asyncio

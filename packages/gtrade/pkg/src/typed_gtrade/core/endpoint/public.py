@@ -21,8 +21,8 @@ from .wire import dump_request, fill_path
 
 T = TypeVar('T')
 
-Method = Literal['GET', 'POST']
-"""HTTP verbs the public reads use (Backend Global's batch reads are `POST`s)."""
+Method = Literal['GET', 'POST', 'PUT', 'PATCH', 'DELETE']
+"""HTTP verbs the public backends use."""
 
 
 class Meta(TypedDict):
@@ -91,7 +91,7 @@ class PublicEndpoint:
   ) -> T:
     """Perform one public call: fill `path`'s placeholders from `request` (a list value is
     comma-joined: `/trading-variables/{keys}`), and put the remaining fields in the query
-    string (`GET`) or the JSON body (`POST`).
+    string (`GET`) or, if any remain, the JSON body.
 
     Args:
       request: The endpoint's `Request` value, or `None` for a parameterless call.
@@ -104,13 +104,12 @@ class PublicEndpoint:
     """
     values = dump_request(request, request_type)
     path = fill_path(path, values)
-    get = method == 'GET'
     response_validator = validator(response_type) if response_type is not None else None  # type: ignore[type-var]
     return await self.client.request(
       method,
       path,
-      query=values if get else None,
-      body=None if get else values,
+      query=values if method == 'GET' else None,
+      body=values if method != 'GET' and values else None,
       unwrap=meta.get('unwrap'),
       validator=response_validator,
       validate=validate,

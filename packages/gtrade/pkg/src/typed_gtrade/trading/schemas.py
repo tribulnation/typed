@@ -61,6 +61,15 @@ class Candle(TypedDict):
   """Close price."""
 
 
+class CounterTradeTerms(TypedDict):
+  """What a counter trade is allowed and charged."""
+
+  maxLeverage: Decimal
+  """Highest leverage of a counter trade."""
+  feeRateMultiplier: Decimal
+  """Factor on the position size its opening and closing fees are charged on (`0.5` = half the fee); the minimum fee still applies."""
+
+
 class Fill(TypedDict):
   """How an order filled."""
 
@@ -164,6 +173,8 @@ class Position(TypedDict):
   """Block the position was opened in."""
   marginMode: Literal['isolated']
   """Margin mode: isolated only in v1."""
+  counterTrade: bool
+  """Opened as a counter trade."""
 
 
 class PreparedTransaction(TypedDict):
@@ -285,6 +296,8 @@ class Market(TypedDict):
   """Always `true` in v1: isolated margin only."""
   collaterals: list[MarketCollateral]
   """Tokens accepted as collateral on this chain."""
+  counterTrade: CounterTradeTerms | None
+  """Terms of a counter trade, a position opened against the market's skew; `null` when the market takes none."""
 
 
 class Order(TypedDict):
@@ -362,6 +375,8 @@ class Order(TypedDict):
   """When the order was created."""
   updatedAt: TimestampMillis
   """When the order last changed."""
+  counterTrade: bool
+  """Placed as a counter trade."""
 
 
 class AgentRegistration(TypedDict):

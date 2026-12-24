@@ -25,8 +25,8 @@ payload (`trading_variables.all()`) is about 3 MB, so prefer `by_keys` for what 
 `pairs` is append-only and indexed by `pairIndex`.
 
 Backend values are raw contract-precision integers, not normalized: prices carry 1e10,
-leverage 1e3, collateral the token's decimals. Each field's docstring states its precision;
-see [Numbers & Precision](../reference/numbers.md).
+leverage 1e3, collateral the token's decimals. Docstrings state the precision where it is
+known; see [Numbers & Precision](../reference/numbers.md).
 
 ## Open Trades
 
@@ -102,7 +102,7 @@ them with `.get`.
 
 `contests.get(id)`, `contests.leaderboard(id)` and `contests.trader(id=..., trader=...)`
 read one contest. A gated contest answers its leaderboard reads with `AuthError`
-("registration required").
+("registration required"), and `contests.trader` answered so for a public one too.
 
 ## Referrals
 

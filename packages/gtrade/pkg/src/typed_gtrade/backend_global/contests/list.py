@@ -32,6 +32,16 @@ class ContestSummary(TypedDict):
   """Description; `null` when none."""
   logoPath: NotRequired[str | None]
   """Logo path; `null` when none."""
+  publicJoin: NotRequired[bool]
+  """Whether anyone can join."""
+  feesTargetUsd: NotRequired[float | None]
+  """Fees at which the contest ends early, in USD; `null` without such a target."""
+  volumeTargetUsd: NotRequired[float | None]
+  """Volume at which the contest ends early, in USD; `null` without such a target."""
+  prizeShareOfFeesPct: NotRequired[float | None]
+  """Share of the fees paid out as prizes, in percent; `null` for fixed prizes."""
+  endIsBackstop: NotRequired[bool]
+  """Whether `end` is only the latest end of a contest with a target."""
 
 
 Response = list[ContestSummary]

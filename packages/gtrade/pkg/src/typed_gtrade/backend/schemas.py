@@ -77,9 +77,9 @@ class BackendCollateralOi(TypedDict):
   """Accounting in collateral."""
 
   oiLongCollateral: int
-  """Long open interest."""
+  """Long open interest, raw contract precision."""
   oiShortCollateral: int
-  """Short open interest."""
+  """Short open interest, raw contract precision."""
 
 
 class BackendCollateralPrices(TypedDict):
@@ -185,7 +185,7 @@ class BackendFundingParams(TypedDict):
   absoluteRatePerSecondCap: int
   """Cap on the funding rate per second, raw contract precision."""
   thetaThresholdUsd: int
-  """Skew threshold below which the rate does not move, USD."""
+  """Skew threshold below which the rate does not move, USD, raw contract precision."""
   fundingFeesEnabled: bool
   """Whether funding fees accrue."""
   aprMultiplierEnabled: bool
@@ -300,11 +300,11 @@ class BackendPairCloseFeeDecay(TypedDict):
   """A pair's closing-fee decay curve."""
 
   startMultiplier: int
-  """Closing-fee multiplier at the open."""
+  """Closing-fee multiplier at the open, raw contract precision."""
   durationBlocks: int
   """Blocks over which the multiplier decays."""
   convexityK: int
-  """Convexity of the decay curve."""
+  """Convexity of the decay curve, raw contract precision."""
 
 
 class BackendPairDepthBands(TypedDict):
@@ -359,9 +359,9 @@ class BackendTokenOi(TypedDict):
   """Accounting in the traded asset."""
 
   oiLongToken: int
-  """Long open interest."""
+  """Long open interest, raw contract precision."""
   oiShortToken: int
-  """Short open interest."""
+  """Short open interest, raw contract precision."""
 
 
 class BackendTrade(TypedDict):
@@ -480,6 +480,17 @@ class BackendUiRealizedPnlData(TypedDict):
   """PnL realized by partial closes."""
   pnlWithdrawnCollateral: int
   """PnL withdrawn."""
+
+
+JsonValue = (
+  dict[str, Any]
+  | list[dict[str, Any] | str | int | float | bool | None]
+  | str
+  | int
+  | float
+  | bool
+  | None
+)
 
 
 class BackendBorrowingFeesV2(TypedDict):

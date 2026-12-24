@@ -53,6 +53,21 @@ class Deployment:
     return ws_url(self.trading_url) + '/ws'
 
   @property
+  def testnet(self) -> bool:
+    """Whether the deployment is on a test network."""
+    return self.api_url == TESTNET_API_URL
+
+  @property
+  def hyperliquid_url(self) -> str:
+    """Hyperliquid-compatible API root, `{api_url}/hl/{chain}`."""
+    return f'{self.api_url}/hl/{self.chain}'
+
+  @property
+  def hyperliquid_ws_url(self) -> str:
+    """Hyperliquid-compatible WebSocket, `wss://.../hl/{chain}/ws`."""
+    return ws_url(self.hyperliquid_url) + '/ws'
+
+  @property
   def backend_ws_url(self) -> str:
     """Per-chain backend event stream, served on the bare host root."""
     return ws_url(self.backend_url)
@@ -96,8 +111,8 @@ DEPLOYMENTS: dict[Chain, Deployment] = {
   ),
 }
 """Chain ids and Diamonds as the official TypeScript SDK pins them (`CHAINS`), hosts as
-the venue publishes them. The Trading API serves only `arbitrum` today; the other
-mainnets answer `404 CHAIN_NOT_FOUND` until they launch, and the testnet host is down.
+the venue publishes them. The Trading API serves `arbitrum` and `arbitrum-sepolia` today;
+the other mainnets answer `404 CHAIN_NOT_FOUND` until they launch.
 
 References:
   - [Contract addresses](https://docs.gains.trade/what-is-gains-network/contract-addresses)

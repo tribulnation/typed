@@ -7,16 +7,16 @@ from types import UnionType
 from urllib.parse import quote, urlencode
 import json
 
-from pydantic_core import PydanticSerializationError
+import pydantic
 
 from typed_core.decimals import plain
 from typed_core.validation import validator
 
-from ..exc import LogicError
+from ..exc import BadRequest, LogicError
 
 
 def dump_request(request: Any, request_type: type | UnionType | None) -> dict[str, Any]:
-  """Serialize a `Request` through its own validator, applying every declared format's
+  """Check a `Request` against its type and serialize it, applying every declared format's
   serializer (`datetime` to epoch milliseconds, `Decimal` to a plain-notation string),
   into a plain dict; `{}` for a parameterless call.
 
@@ -24,19 +24,30 @@ def dump_request(request: Any, request_type: type | UnionType | None) -> dict[st
   (`0.0000001`, never `1E-7`): the Trading API's decimal pattern refuses exponents.
 
   Raises:
-    LogicError: A value cannot be serialized as its declared type (a `str` where a
-      `Decimal` or `datetime` is declared, say). Nothing is sent.
+    BadRequest: The request does not match its type: a wrong value, a missing field or an
+      unknown one, at any depth. Nothing is sent, and the message leaves the values out.
   """
   if request is None:
     return {}
   if request_type is None:
     return dict(request)
+  # `validator` is typed for a class, but a union of request shapes validates the same way.
+  declared = validator(request_type)  # type: ignore[arg-type]
   try:
-    # `validator` is typed for a class, but a union of request shapes validates the same way.
-    dumped = json.loads(validator(request_type).dump(request))  # type: ignore[arg-type]
-  except PydanticSerializationError as error:
-    raise LogicError(f'Cannot serialize the request: {error}') from error
-  return plain_decimals(request, dumped)
+    # Serializing alone drops an unknown field, so a misspelled stop loss would be lost.
+    valid = declared.adapter.validate_python(request, extra='forbid')
+    return plain_decimals(valid, json.loads(declared.dump(valid)))
+  except pydantic.ValidationError as error:
+    # A `value_error` carries the text of our own parsers, which can quote the value.
+    problem = '; '.join(
+      f'{".".join(map(str, e["loc"]))}: '
+      + ('Invalid value' if e['type'] == 'value_error' else e['msg'])
+      for e in error.errors(include_input=False, include_url=False)
+    )
+  except (ValueError, OverflowError, OSError):
+    problem = 'a value in it is out of range or cannot be written as JSON'
+  # Raised out here so that it does not carry the original error, which quotes the input.
+  raise BadRequest(f'Invalid request, not sent: {problem}')
 
 
 def plain_decimals(original: Any, dumped: Any) -> Any:

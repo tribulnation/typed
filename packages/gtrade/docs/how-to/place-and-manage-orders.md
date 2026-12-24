@@ -4,22 +4,22 @@ Writes need an agent key (see [Wallet & Agent Setup](../authenticated-setup.md))
 read-only API key cannot place orders.
 
 gTrade is non-custodial: orders and positions live in the chain's Diamond contract. A
-write checks the agent's scope, simulates the request and returns the order with an
-**unsigned EVM transaction**. The client never signs or broadcasts and takes no RPC
-URL: the agent signs and broadcasts through your own RPC, paying the gas.
+write simulates the request and returns the order with an **unsigned EVM transaction**.
+`client.transactions` signs it with the agent key and sends it through your node
+(`rpc_url`); the agent pays the gas.
 
 ## First Trade Checklist
 
 1. Register an agent and, for a separate agent, send its `delegationTx` from the master
    wallet ([Wallet & Agent Setup](../authenticated-setup.md)).
 2. Send the agent a little ETH for gas.
-3. From the master wallet, approve the Diamond to spend the collateral token, once, for at
-   least the collateral you will trade (`maxUint256` is common). The addresses come from
-   the API (below).
+3. From the master wallet, approve the Diamond to spend the collateral token, once, for at least
+   the collateral you will trade (addresses below).
 4. Prepare the order with `orders.create`.
-5. Sign the returned transaction with the agent key, broadcast it through your RPC before
-   it expires, and wait for the receipt.
-6. Report the hash with `orders.submit` and keep the `id` it returns.
+5. Sign the returned transaction with `transactions.sign`, which refuses any contract but
+   gTrade's but does not check the call. Send it with `transactions.send_signed` before it
+   expires.
+6. Report the hash with `orders.submit`.
 
 ```python
 from typed_gtrade import GTrade
@@ -33,53 +33,18 @@ async with GTrade.new(public=True) as client:
 
 `client.trading.account.get(trader)` shows each collateral's current `allowance`.
 
-## Sign and Broadcast
+## Choose a Node
 
-The examples below use a `broadcast` function you provide, with web3.py, a wallet SDK or
-your own signer. `tx_fields` shows how a `PreparedTransaction` maps to transaction fields:
-
-```python
-from datetime import datetime, timezone
-from typed_gtrade.trading.schemas import PreparedTransaction
-
-def tx_fields(tx: PreparedTransaction) -> dict[str, str | int]:
-  """The prepared transaction's EVM fields; the signer adds the nonce and fees."""
-  if datetime.now(timezone.utc) >= tx['expiresAt']:
-    raise ValueError('The transaction expired: prepare it again')
-  fields: dict[str, str | int] = {
-    'to': tx['to'],             # the Diamond
-    'data': tx['data'],
-    'value': int(tx['value']),  # the string '0'
-    'chainId': tx['chainId'],
-  }
-  if tx['gas'] is not None:     # None: the API could not estimate it, usually an agent without ETH
-    fields['gas'] = tx['gas']
-  return fields
-
-async def broadcast(key: str, tx: PreparedTransaction) -> str:
-  """Send the transaction signed for `key` through your RPC and return its hash once mined.
-
-  The first call signs `tx_fields(tx)` with the agent key and saves the signed transaction
-  under `key` before sending it; a retry re-sends the saved one instead of signing again.
-  """
-  ...
-```
-
-`expiresAt` is a deadline, not a transaction field. The signer picks the nonce, so a newly
-signed copy of `tx` is a second valid transaction, while a re-sent saved one can be mined
-only once.
+`rpc_url` is any JSON-RPC node of the client's chain. Public ones, such as
+`https://arb1.arbitrum.io/rpc`, limit their rate: prefer your own or a hosted one. `httpx` logs the URL, with any key in it, at `INFO`:
+silence it with `logging.getLogger('httpx').setLevel('WARNING')`.
 
 ## Place a Market Order
 
 ```python
 from typed_gtrade import GTrade
-from typed_gtrade.trading.schemas import PreparedTransaction
 
-async def broadcast(key: str, tx: PreparedTransaction) -> str:
-  """Sign `tx` once with the agent key, save it under `key`, send it, return the hash once mined."""
-  ...
-
-async with GTrade.new(timeout=30) as client:
+async with GTrade.new(rpc_url='https://arb1.arbitrum.io/rpc', timeout=30) as client:
   prepared = await client.trading.orders.create({
     'market': 'BTC/USD', 'side': 'long', 'type': 'market',
     'size': '0.001', 'leverage': '10', 'collateral': 'USDC',
@@ -87,36 +52,54 @@ async with GTrade.new(timeout=30) as client:
   })
   order, tx = prepared['order'], prepared['transaction']
   if order['status'] == 'prepared' and order['txHash'] is None and tx is not None:
-    tx_hash = await broadcast('my-order-1', tx)
+    signed = await client.transactions.sign(tx)  # save it before sending: see "Retry Safely"
+    tx_hash = await client.transactions.send_signed(signed)
     order = await client.trading.orders.submit(id=order['id'], tx_hash=tx_hash)
-  order_id = order['id']  # the order's id from now on
-  print(order_id, order['status'])
+  print(order['id'], order['status'])
 ```
 
 `size` is in the base asset, `slippage` in percent (default 1), and decimals can be passed
-as `str` or `Decimal`, within the market's `sizePrecision` and `pricePrecision`. `sl`, `tp`
-and `reduceOnly` are optional. Writes are the slowest calls, hence `timeout=30` (seconds,
-default 5).
+as `str` or `Decimal`, within the market's `sizePrecision` and `pricePrecision`.
 
-The id `orders.create` returns is a prediction: if the chain assigns another, the order is
-re-keyed when the transaction lands. Use the id `submit` returns once the receipt exists.
+The id is a prediction until the transaction lands, which `send_signed` does not wait for:
+follow the order as [below](#track-an-order).
+
+### Sign Without Calling the Node
+
+`sign` reads the nonce and fee from the node, unless you pass both:
+
+```python
+from typed_gtrade import GTrade
+
+async with GTrade.new(rpc_url='https://arb1.arbitrum.io/rpc') as client:
+  nonce = await client.transactions.nonce()  # once, at start
+  prepared = await client.trading.positions.close('987654')
+  if prepared['transaction'] is not None:
+    signed = await client.transactions.sign(prepared['transaction'], nonce=nonce, max_fee_per_gas=1_000_000_000)
+    await client.transactions.send_signed(signed)
+```
+
+Add one after each successful send; use one process per key.
+`max_fee_per_gas` is a limit in wei (here 1 gwei), not what you pay, but the agent needs
+enough ETH to cover it. When the API gave no gas estimate, `sign` still asks the node.
 
 ## Retry Safely
 
-`clientId` deduplicates preparing, not broadcasting: re-sending an order with the same
-`clientId` returns the existing order, but the API cannot know whether you already sent its
-transaction, and a newly signed copy places the order twice. On a retry:
+A newly signed copy is a second order, and the API cannot know whether you sent the first:
 
-1. Broadcast only while the order is `prepared` with no `txHash`, as above. `txHash` is
-   set by `submit`, or once the API sees the transaction land.
-2. Before that, only your records know: re-send the saved signed transaction, never a new
-   one. If you saved none, check whether the agent's on-chain nonce moved since the first
-   attempt before signing again.
+1. Before sending, save the signed transaction and its nonce, which you read yourself. Keep
+   every one you sign.
+2. After an error or a restart, resend the latest (`SignedTransaction(raw=..., hash=...)`):
+   it cannot run twice. Sign only if you saved none and, for a create or close, the order is
+   `prepared` with no `txHash`.
+3. If it is stuck (fee cap too low), sign a replacement only with the same nonce: at most one
+   executes. If it expired, prepare it with a new `clientId` and sign with that nonce.
+4. If a send answers "nonce too low", one with that nonce ran (`nonce()` proves nothing: it
+   counts pending ones). Before repeating anything, look for each saved hash as
+   `txHash` in `account.orders` and `account.order_history` or, for an update, check the
+   order or position. Finding nothing proves nothing.
 
-`orders.update`, `orders.cancel`, `positions.close` and `positions.update` take no
-`clientId`: each call prepares a new transaction. Before repeating one, check the result
-of the first with `orders.get`, `account.orders` or `account.positions`: a partial close
-or collateral change sent twice applies twice.
+The same `clientId` returns the existing order. Other writes take none.
 
 ## Place a Limit or Stop Order
 
@@ -131,7 +114,7 @@ async with GTrade.new() as client:
 ```
 
 `price` is required for `limit` and `stop`: a `limit` long triggers when the price falls to
-it, a `stop` long when it rises to it (the reverse for shorts). Broadcast and submit it as
+it, a `stop` long when it rises to it (the reverse for shorts). Sign, send and submit it as
 above; the order rests on-chain as `open` once mined.
 
 ## Track an Order
@@ -139,7 +122,7 @@ above; the order rests on-chain as `open` once mined.
 ```python
 from typed_gtrade import GTrade
 
-order_id = '123456'  # the id orders.submit returned
+order_id = '123456'  # the order's id
 
 async with GTrade.new() as client:
   order = await client.trading.orders.get(order_id)
@@ -149,9 +132,9 @@ async with GTrade.new() as client:
     print(order['reason'])  # 'SLIPPAGE', 'EXPOSURE_LIMITS', ...
 ```
 
-Statuses run `prepared`, then `pending` (market) or `open` (limit/stop), then `filled`,
-`rejected`, `timed_out` or `canceled`; a prepared order never broadcast becomes `expired`.
-A rejection after broadcast is a status with a `reason`, not an exception. If `submit`
+Statuses run `prepared`, `pending` (market) or `open` (limit/stop), then `filled`,
+`rejected`, `timed_out` or `canceled`; a prepared order never sent becomes `expired`.
+A rejection after sending is a status with a `reason`, not an exception. If `submit`
 answered before the receipt (status still `prepared`), find the order later by its `txHash`
 in `account.orders(trader)` or `account.order_history(...)`. The `orders` channel in
 [Listen To Live Streams](listen-to-live-streams.md) pushes every transition.
@@ -167,20 +150,19 @@ async with GTrade.new() as client:
   updated = await client.trading.orders.update(order_id, price='2450', tp='3100')
   canceled = await client.trading.orders.cancel(order_id)
   if canceled['transaction'] is not None:
-    ...  # broadcast it, as above
+    ...  # sign and send it, as above
 ```
 
-Both return a transaction to broadcast; the order follows the chain from there, with no
-`submit`. `update` changes a resting order's price, stop loss, take profit or slippage; to
-change its size, cancel it and create a new one. `cancel` cancels a resting order, or
-withdraws a prepared order never broadcast (`transaction` is `None`); it cannot recall a
-transaction you already sent.
+Both return a transaction to sign and send, with no `submit`. `update` changes a resting
+order's price, stop loss, take profit or slippage; to change its size, cancel it and create
+a new one. `cancel` cancels a resting order, or withdraws a prepared order never sent
+(`transaction` is `None`); it cannot recall a sent transaction.
 
 ### Reclaim a Timed-Out Market Order
 
 A `pending` market order cannot be canceled. If the oracle never fills it, its collateral
-stays locked until you broadcast the reclaim transaction yourself. Once the timeout passes
-(about a minute), `cancel` returns that transaction:
+stays locked until you send the reclaim transaction. After the timeout
+(about a minute), `cancel` returns it:
 
 ```python
 from typed_gtrade import BadRequest, GTrade
@@ -191,9 +173,9 @@ async with GTrade.new() as client:
   try:
     reclaim = await client.trading.orders.cancel(order_id)
     if reclaim['transaction'] is not None:
-      ...  # broadcast it, as above
+      ...  # sign and send it, as above
   except BadRequest as e:
-    if e.args[0] == 'ORDER_NOT_MODIFIABLE':  # too early
+    if e.code == 'ORDER_NOT_MODIFIABLE':  # too early
       print(e.args[2].get('details', {}).get('reclaimableAtBlock'))  # retry from this block
 ```
 
@@ -210,7 +192,5 @@ async with GTrade.new() as client:
 ```
 
 `close` returns a close order, for `size` of the position or, without it, all of it:
-broadcast and submit it like a create, with the same guard. `update` also changes
-`leverage`; broadcast its transaction, with no `submit`.
-
-See the upstream [orders guide](https://docs.gains.trade/developer/trading-api/orders).
+sign, send and submit it like a create. `update` also changes
+`leverage`; sign and send its transaction, with no `submit`.
