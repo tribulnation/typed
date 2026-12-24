@@ -1,0 +1,108 @@
+env_setup:
+  body: >-
+    Create a `.env` with your account's address and a private key that signs for it. See
+    [Authenticated setup](/typed/pacifica/authenticated-setup). Market data needs neither.
+  code: |
+    # .env
+    PACIFICA_ACCOUNT="your_account_address"
+    PACIFICA_PRIVATE_KEY="your_private_key"
+
+install:
+  body: Install the client and `python-dotenv` to load the `.env` file.
+  code: pip install typed-pacifica python-dotenv
+
+first_call:
+  body: Load the environment, then make your first call.
+  code: |
+    from dotenv import load_dotenv
+    from typed_pacifica import Pacifica
+
+    load_dotenv()
+
+    async with Pacifica.new() as client:
+      info = await client.account.info()
+      print(info['account_equity'], info['available_to_spend'])
+
+how_tos:
+  - title: Fetch market data
+    body: >-
+      Markets, prices, order books, trades and candles. No credentials needed. See
+      [Fetch market data](/typed/pacifica/how-to/fetch-market-data).
+    code: |
+      from datetime import datetime, timedelta, timezone
+      markets = await client.markets.info()  # tick sizes, lot sizes, leverage
+      prices = await client.markets.prices()  # mark, oracle, funding, volume
+      book = await client.markets.orderbook('BTC')  # best 10 levels per side
+      trades = await client.markets.recent_trades('BTC')  # latest trades
+      start = datetime.now(timezone.utc) - timedelta(days=1)
+      candles = await client.markets.candles('BTC', interval='1h', start_time=start)  # candles
+
+  - title: Listen to live streams
+    body: >-
+      Market and account channels over one WebSocket connection. See
+      [Listen to live streams](/typed/pacifica/how-to/listen-to-live-streams).
+    code: |
+      # best bid and ask of one market
+      async with client.streams.bbo('BTC') as stream:
+        async for quote in stream:
+          print(quote['b'], quote['a'])
+      # changes to your orders
+      async with client.streams.account_order_updates() as stream:
+        async for updates in stream:
+          for order in updates:
+            print(order['i'], order['oe'], order['os'])
+
+  - title: Place & manage orders
+    body: >-
+      Limit and market orders, edits and cancels, over REST or the WebSocket. Needs a private
+      key. Uses real funds on
+      mainnet, and has been run only on testnet so far: try
+      `Pacifica.new(network="testnet")` first. See [Place & manage orders](/typed/pacifica/how-to/place-and-manage-orders).
+    code: |
+      from decimal import Decimal
+      order = await client.orders.create_limit({
+        'symbol': 'BTC', 'side': 'bid', 'price': Decimal('40000'), 'amount': Decimal('0.001'),
+        'tif': 'ALO', 'reduce_only': False,
+      })  # place a post-only limit order
+      open_orders = await client.orders.open()  # list open orders
+      await client.orders.cancel({'symbol': 'BTC', 'order_id': order['order_id']})  # cancel it
+      await client.orders.cancel_all(
+        {'all_symbols': True, 'exclude_reduce_only': False}, transport='ws'
+      )  # cancel every order, over the WebSocket
+
+  - title: Fetch account data
+    body: >-
+      Balances, positions, orders and history. An address is enough. See
+      [Fetch account data](/typed/pacifica/how-to/fetch-account-data).
+    code: |
+      info = await client.account.info()  # equity, margin, fees
+      positions = await client.account.positions()  # open positions
+      orders = await client.orders.history(limit=50)  # one page of orders
+      trades = await client.account.trade_history(symbol='BTC', limit=50)  # one page of trades
+      funding = await client.account.funding_history(limit=50)  # one page of funding payments
+
+  - title: Paginate through results
+    body: >-
+      Paged calls have a `_paged` variant that reads every page. See
+      [Paginate through results](/typed/pacifica/how-to/paginate-through-results).
+    code: |
+      trades = await client.account.trade_history_paged(symbol='BTC', limit=1000)  # every page, as one list
+      async for page in client.markets.historical_funding_paged(symbol='BTC', limit=500):
+        print(len(page))  # one page at a time
+
+  - title: Withdraw & transfer
+    body: >-
+      Withdraw to the account's own address, and move funds between subaccounts. Needs a private
+      key. Uses real funds on
+      mainnet. Withdrawals have not yet been run live with this client: try
+      `Pacifica.new(network="testnet")` first. See [Withdraw & transfer](/typed/pacifica/how-to/withdraw-and-transfer).
+    code: |
+      from decimal import Decimal
+      from uuid import uuid4
+      withdrawal_key, transfer_key = str(uuid4()), str(uuid4())  # keep them: a retry must send the same key
+      await client.account.withdraw({'amount': Decimal('25'), 'idempotency_key': withdrawal_key})  # withdraw USDC (Solana account)
+      pending = await client.account.pending_withdrawals()  # not paid out yet
+      deposits = await client.account.deposit_history_paged()  # every deposit
+      await client.subaccounts.transfer_funds(
+        to_account='SUBACCOUNT_ADDRESS', amount=Decimal('100'), idempotency_key=transfer_key
+      )  # move USDC to a subaccount
