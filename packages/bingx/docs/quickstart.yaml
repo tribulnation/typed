@@ -1,0 +1,98 @@
+env_setup:
+  body: >-
+    Create a `.env` with your API credentials. See
+    [API keys setup](/typed/bingx/api-keys) for how to create them.
+  code: |
+    # .env
+    BINGX_API_KEY="your_api_key"
+    BINGX_API_SECRET="your_api_secret"
+
+install:
+  body: Install the client and `python-dotenv` to load the `.env` file.
+  code: pip install typed-bingx python-dotenv
+
+first_call:
+  body: Load the environment, then make your first call.
+  code: |
+    from dotenv import load_dotenv
+    from typed_bingx import BingX
+
+    load_dotenv()
+
+    async with BingX.new() as client:
+      balances = await client.swap.account.balance()
+      print(balances)
+
+how_tos:
+  - title: Fetch market data
+    body: Contracts, order books, candles, tickers, trades and funding. Public, no credentials needed.
+    code: |
+      contracts = await client.swap.market.contracts()  # contracts and their rules
+      book = await client.swap.market.depth('BTC-USDT', limit=10)  # order book
+      candles = await client.spot.market.klines('BTC-USDT', interval='1h')  # candles
+      ticker = await client.swap.market.ticker('BTC-USDT')  # 24-hour statistics
+      trades = await client.swap.market.trades('BTC-USDT')  # recent trades
+      funding = await client.swap.market.funding_rate('BTC-USDT')  # past funding rates
+
+  - title: Fetch account data
+    body: Balances, positions, fills and income. Needs a key with permission to read.
+    code: |
+      from datetime import datetime, timedelta, timezone
+      now = datetime.now(timezone.utc)
+      accounts = await client.wallet.asset_overview()  # total value of each account
+      spot = await client.wallet.spot_balance()  # spot balances
+      positions = await client.swap.account.positions()  # open positions
+      fills = await client.swap.trade.fills('BTC-USDT', start_ts=now - timedelta(days=1), end_ts=now)  # your fills
+      income = await client.swap.account.income(income_type='FUNDING_FEE')  # funding paid
+
+  - title: Place & manage orders
+    body: >-
+      Place, query and cancel orders on demo trading. Read
+      [Error handling](/typed/bingx/reference/error-handling) before you retry an order.
+    code: |
+      from decimal import Decimal
+      async with BingX.new(demo=True) as client:
+        mode = await client.swap.trade.position_mode()  # hedge or one-way mode
+        placed = await client.swap.trade.place_order({'symbol': 'BTC-USDT', 'type': 'MARKET', 'side': 'BUY', 'positionSide': 'LONG' if mode['dualSidePosition'] else 'BOTH', 'quantity': Decimal('0.001')})  # place an order
+        order = await client.swap.trade.order_detail(symbol='BTC-USDT', order_id=placed['order']['orderId'])  # query it
+        open_orders = await client.swap.trade.open_orders('BTC-USDT')  # list open orders
+        result = await client.swap.trade.cancel_all_orders('BTC-USDT')  # cancel all of a contract
+
+  - title: Listen to live streams
+    body: Market data, and your account's events. The client manages the listen key.
+    code: |
+      async with client.swap.streams.public.book_ticker('BTC-USDT') as stream:
+        async for message in stream:
+          print(message['data']['b'], message['data']['a'])  # best bid and ask
+          break
+      async with client.swap.streams.private.orders() as events:
+        async for event in events:
+          print(event['e'], event['o']['X'])  # changes of your orders, and fills
+
+  - title: Paginate through results
+    body: Read long histories. Await for every row, or iterate page by page.
+    code: |
+      from datetime import datetime, timedelta, timezone
+      now = datetime.now(timezone.utc)
+      candles = await client.swap.market.klines_paged('BTC-USDT', interval='1h', start_time=now - timedelta(days=60))  # every candle since then
+      deposits = await client.wallet.deposit_history_paged(coin='USDT')  # every deposit of the last 90 days
+      async for page in client.swap.market.funding_rate_paged('BTC-USDT', start_time=now - timedelta(days=60)):
+        print(len(page))  # one page at a time
+
+  - title: Manage deposits & withdrawals
+    body: Networks, fees, addresses and history. Needs credentials.
+    code: |
+      coins = await client.wallet.coins('USDT')  # networks, fees and limits
+      addresses = await client.wallet.deposit_addresses('USDT')  # deposit addresses
+      movable = await client.wallet.transferable_coins(from_account='spot', to_account='USDTMPerp')  # what can be moved
+      deposits = await client.wallet.deposit_history(coin='USDT')  # past deposits
+      withdrawals = await client.wallet.withdrawal_history(coin='USDT')  # past withdrawals
+
+  - title: Manage earn products
+    body: >-
+      Dual investment products and your positions. Not checked against a real account: see the
+      [guide](/typed/bingx/how-to/manage-earn-products).
+    code: |
+      products = await client.wealth.invest_asset_list(investment_asset='BTC', exercise_asset='USDT', direction='CALL')  # products
+      positions = await client.wealth.positions()  # your positions
+      orders = await client.wealth.order_history_paged(page_size=100)  # your past orders
