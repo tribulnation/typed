@@ -1,0 +1,33 @@
+<?xml version='1.0' encoding='utf-8'?>
+<sbe:messageSchema xmlns:sbe="http://fixprotocol.io/2016/sbe" package="com.okx.sbe.trade.channels.fills" id="1" version="1" semanticVersion="1.1.0" description="FillsChannel private-channel SBE schema; fill price and size use mantissa and exponent representation." byteOrder="littleEndian">
+    <types>
+        <composite name="messageHeader" description="Template ID and length of message root.">
+            <type name="blockLength" primitiveType="uint16" />
+            <type name="templateId" primitiveType="uint16" />
+            <type name="schemaId" primitiveType="uint16" />
+            <type name="version" primitiveType="uint16" />
+        </composite>
+        <enum name="sideEnum" encodingType="int8">
+            <validValue name="SELL">0</validValue>
+            <validValue name="BUY">1</validValue>
+        </enum>
+        <enum name="execTypeEnum" encodingType="int8">
+            <validValue name="MAKER">0</validValue>
+            <validValue name="TAKER">1</validValue>
+        </enum>
+    </types>
+    <sbe:message name="FillsChannelEvent" id="1101">
+        <field name="instIdCode" id="1" type="int64" description="Unique instrument code." />
+        <field name="tsUs" id="2" type="int64" description="Fill event time in microseconds since Unix epoch." />
+        <field name="tradeId" id="3" type="int64" description="Trade ID; for aggregated taker fills, the latest trade ID." />
+        <field name="ordId" id="4" type="int64" description="Order ID." />
+        <field name="clOrdId" id="5" type="int64" presence="optional" description="Client order ID." />
+        <field name="fillPxMantissa" id="6" type="int64" description="Fill price mantissa." />
+        <field name="fillSzMantissa" id="7" type="int64" description="Aggregated fill size mantissa." />
+        <field name="count" id="8" type="int16" description="Number of matched fills represented by this event." />
+        <field name="side" id="9" type="sideEnum" description="Order side." />
+        <field name="execType" id="10" type="execTypeEnum" description="Liquidity role." />
+        <field name="fillPxExponent" id="11" type="int8" description="Fill price exponent." />
+        <field name="fillSzExponent" id="12" type="int8" description="Fill size exponent." />
+    </sbe:message>
+</sbe:messageSchema>
