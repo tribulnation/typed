@@ -1,0 +1,135 @@
+env_setup:
+  body: >-
+    Create a `.env` with your API credentials. All three are required. See
+    [API keys setup](/typed/okx/api-keys) for how to create them.
+  code: |
+    # .env
+    OKX_API_KEY="your_api_key"
+    OKX_API_SECRET="your_secret_key"
+    OKX_PASSPHRASE="your_passphrase"
+
+install:
+  body: Install the client and `python-dotenv` to load the `.env` file.
+  code: pip install typed-okx python-dotenv
+
+first_call:
+  body: >-
+    Load the environment, then make your first call. A key only works on the
+    [site](/typed/okx/reference/sites-and-coverage) where you registered: `global`, `eea`, `us` or `tr`.
+  code: |
+    from dotenv import load_dotenv
+    from typed_okx import OKX
+
+    load_dotenv()
+
+    async with OKX.new(site='global') as client:
+      ticker = (await client.market.ticker('BTC-USDT'))[0]
+      print(ticker['last'])
+
+how_tos:
+  - title: Fetch market data
+    body: Instruments, tickers, order books, candles and trades. Public, no credentials needed.
+    code: |
+      instruments = await client.public.instruments('SPOT')  # tradable instruments
+      tickers = await client.market.tickers('SWAP')  # every perpetual
+      book = await client.market.books('BTC-USDT', sz=5)  # order book
+      candles = await client.market.candles('BTC-USDT', bar='1H')  # candles
+      trades = await client.market.trades('BTC-USDT')  # recent trades
+      funding = await client.public.funding_rate('BTC-USDT-SWAP')  # funding rate
+
+  - title: Fetch account data
+    body: Balances, positions, fills and bills. Needs a key with the Read permission.
+    code: |
+      trading = await client.account.balance()  # trading account
+      funds = await client.funding.balances()  # funding account
+      positions = await client.account.positions()  # open positions
+      fills = await client.trade.fills('SPOT')  # last 3 days
+      orders = await client.trade.orders_history('SPOT')  # last 7 days
+      bills = await client.account.bills()  # balance changes, last 7 days
+
+  - title: Place & manage orders
+    body: Place, query, amend and cancel orders. Needs a key with the Trade permission.
+    code: |
+      placed = await client.trade.place_order({  # place an order
+        'instId': 'BTC-USDT', 'tdMode': 'cash', 'side': 'buy',
+        'ordType': 'post_only', 'px': '40000', 'sz': '0.001',
+      })
+      order_id = placed[0]['ordId']
+      order = await client.trade.order(inst_id='BTC-USDT', ord_id=order_id)  # query it
+      await client.trade.amend_order({'instId': 'BTC-USDT', 'ordId': order_id, 'newPx': '41000'})  # amend it
+      pending = await client.trade.orders_pending('SPOT')  # open orders
+      await client.trade.cancel_order({'instId': 'BTC-USDT', 'ordId': order_id})  # cancel it
+
+  - title: Paginate through results
+    body: Walk a long history automatically.
+    code: |
+      async for page in client.trade.fills_history_paged('SPOT'):  # one page at a time
+        for fill in page:
+          print(fill['fillTime'], fill['instId'], fill['fillPx'])
+
+      fills = await client.trade.fills_history_paged('SPOT')  # or everything at once
+
+  - title: Listen to live streams
+    body: Subscribe to public and private channels.
+    code: |
+      async with client.streams.market.books('books5', inst_id='BTC-USDT') as books:  # order book
+        async for message in books:
+          print(message['data'][0]['bids'][0])
+          break
+
+      async with client.streams.trade.orders('ANY') as orders:  # your orders and fills
+        async for message in orders:
+          print(message['data'][0]['state'])
+
+  - title: Manage deposits & withdrawals
+    body: Networks, addresses, history, transfers and withdrawals. Withdrawing needs the Withdraw permission.
+    code: |
+      networks = await client.funding.currencies('USDT')  # networks, limits and fees
+      addresses = await client.funding.deposit_address('USDT')  # deposit addresses
+      deposits = await client.funding.deposit_history(ccy='USDT')  # deposit history
+      withdrawals = await client.funding.withdrawal_history(ccy='USDT')  # withdrawal history
+      await client.funding.transfer({'ccy': 'USDT', 'amt': '100', 'from': '6', 'to': '18', 'clientId': 'mytransfer1'})  # funding to trading account
+      await client.funding.withdraw({  # withdraw to a verified address
+        'ccy': 'USDT', 'amt': '100', 'dest': '4', 'chain': 'USDT-ERC20', 'toAddr': 'your_verified_address',
+        'clientId': 'mywithdrawal1',
+      })
+
+  - title: Manage earn & loans
+    body: Savings, staking, dual investment and crypto loans. Moving funds needs credentials, and most products are only on the Global site.
+    code: |
+      rates = await client.finance.simple_earn.lending_rate_summary('USDT')  # savings rates
+      await client.finance.simple_earn.purchase_redeem({'ccy': 'USDT', 'amt': '100', 'side': 'purchase'})  # save
+      savings = await client.finance.simple_earn.balance()  # your savings
+      await client.finance.simple_earn.purchase_redeem({'ccy': 'USDT', 'amt': '100', 'side': 'redempt'})  # redeem
+      offers = await client.finance.on_chain_earn.offers()  # staking and DeFi products
+      loans = await client.finance.flexible_loan.loan_info()  # your loans
+
+  - title: Trade spreads & blocks
+    body: Spread orders, and requests for quote to market makers. Only on the Global site.
+    code: |
+      spreads = await client.spread.spreads(base_ccy='BTC')  # tradable spreads
+      book = await client.spread.books('BTC-USDT_BTC-USDT-SWAP', sz=5)  # order book of a spread
+      placed = await client.spread.place_order({  # place a spread order
+        'sprdId': 'BTC-USDT_BTC-USDT-SWAP', 'side': 'buy', 'ordType': 'post_only', 'px': '-50', 'sz': '0.01',
+      })
+      await client.spread.cancel_order({'ordId': placed[0]['ordId']})  # cancel it
+      makers = await client.block.counterparties()  # block trading market makers
+      rfq = await client.block.create_rfq(  # ask them for a quote
+        [makers[0]['traderCode']], legs=[{'instId': 'BTC-USDT', 'side': 'buy', 'sz': '10'}],
+      )
+      quotes = await client.block.quotes(rfq_id=rfq[0]['rfqId'])  # their quotes
+
+  - title: Run bots & copy traders
+    body: Grid, DCA, signal and recurring bots, and copy trading. Only on the Global site.
+    code: |
+      suggested = await client.trading_bot.grid.ai_param('grid', inst_id='BTC-USDT')  # suggested settings
+      placed = await client.trading_bot.grid.place_order({  # start a grid bot
+        'instId': 'BTC-USDT', 'algoOrdType': 'grid', 'minPx': '40000', 'maxPx': '60000',
+        'gridNum': '20', 'quoteSz': '500',
+      })
+      bots = await client.trading_bot.grid.orders_pending('grid')  # active bots
+      await client.trading_bot.grid.stop_orders([{  # stop it and keep what it holds
+        'algoId': placed[0]['algoId'], 'instId': 'BTC-USDT', 'algoOrdType': 'grid', 'stopType': '2',
+      }])
+      ranking = await client.copy_trading.public_lead_traders()  # lead traders
+      copied = await client.copy_trading.current_lead_traders()  # traders that you copy
