@@ -1,0 +1,16 @@
+# Sidebar order for the docs site. `index.md` is always first.
+
+- api-keys.md
+- how-to:
+    - fetch-market-data.md
+    - fetch-account-data.md
+    - place-and-manage-orders.md
+    - listen-to-live-streams.md
+    - paginate-through-results.md
+    - manage-deposits-withdrawals.md
+    - manage-earn-products.md
+- reference:
+    - async-usage.md
+    - error-handling.md
+    - env-vars.md
+    - timestamps.md
