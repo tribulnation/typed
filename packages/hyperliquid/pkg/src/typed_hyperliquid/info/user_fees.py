@@ -123,8 +123,10 @@ class UserFeesResponse(TypedDict):
   """Amount held in escrow for an active fee trial (USDC), as a decimal string. Hyperliquid's docs name this field `feeTrialReward`; captured live responses return it as `feeTrialEscrow`. Absent from live responses since 2026-12-19, which return `tokenToFeeTrialEscrow` instead."""
   tokenToFeeTrialEscrow: NotRequired[list[Any]]
   """Fee-trial escrow per token, replacing `feeTrialEscrow` in live responses since 2026-12-19. Its item shape is not documented and was empty in every response seen, so items are not modelled."""
-  nextTrialAvailableTimestamp: TimestampMillis | None
-  """Time the next fee trial becomes available, in milliseconds since epoch, or `null` when none is scheduled."""
+  nextTrialAvailableTimestamp: NotRequired[TimestampMillis | None]
+  """Time the next fee trial becomes available, in milliseconds since epoch, or `null` when none is scheduled. Absent from live responses since 2026-12-24, which carry `lastFinishedTrial`."""
+  lastFinishedTrial: NotRequired[Any]
+  """The last fee trial this user finished, or `null` when there is none. In live responses since 2026-12-24. Its shape is not documented and only `null` has been seen, so it is not modelled."""
   stakingLink: StakingLink | None
   """Staking account linked to this user for fee-discount purposes, or `null` when none is linked."""
   activeStakingDiscount: ActiveStakingDiscount
