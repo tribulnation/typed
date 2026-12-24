@@ -22,6 +22,8 @@ class ContestLeaderboardEntry(TypedDict):
   """When the standing was last updated."""
   rank: int
   """Rank under `sortBy`, from 1."""
+  feesUsd: NotRequired[float]
+  """Fees paid, in USD."""
 
 
 class ContestLeaderboardPagination(TypedDict):

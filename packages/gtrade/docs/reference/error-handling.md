@@ -6,8 +6,8 @@ Every surface raises the same exceptions, importable from `typed_gtrade`:
 | - | - |
 | `NetworkError` | The connection failed or timed out, or a WebSocket dropped mid-stream |
 | `ValidationError` | A response or frame did not match its expected shape |
-| `ApiError` | The API failed server-side (base class of the three below) |
-| `BadRequest` | The API rejected the request itself |
+| `ApiError` | The API failed, or something in front of it answered: a request that changes something may have been executed (base class of the three below) |
+| `BadRequest` | The API rejected the request, or it has a wrong, missing or misspelled field and was not sent |
 | `AuthError` | Credentials, signature, delegation or agent scope were rejected, or are missing |
 | `RateLimited` | The request was throttled |
 | `LogicError` | The client was used incorrectly |
@@ -29,9 +29,9 @@ async with GTrade.new() as client:
   except RateLimited as e:
     delay = e.args[-1]  # seconds the API asks to wait, or None
   except BadRequest as e:
-    code = e.args[0]  # 'SIMULATION_REVERTED', 'SIZE_BELOW_MINIMUM', ...
+    code = e.code  # 'SIMULATION_REVERTED', 'SIZE_BELOW_MINIMUM', ...
   except ApiError:
-    ...  # server-side failure
+    ...  # no proof of a refusal: look the order up before placing it again
   except (NetworkError, ValidationError):
     ...
 ```
@@ -39,7 +39,8 @@ async with GTrade.new() as client:
 ## Trading API Errors
 
 A Trading API error carries `(code, message, error)` as its `args`: the documented error
-code, its message, and the whole error object, `details` included. The same codes arrive on
+code, its message, and the whole error object, `details` included. `error.code` is that code
+too, or `None` when the reply had none. The same codes arrive on
 the WebSocket. A `RateLimited` adds one last argument, the `Retry-After` delay (see
 [Rate Limits](#rate-limits)).
 
@@ -47,11 +48,12 @@ the WebSocket. A `RateLimited` adds one last argument, the `Retry-After` delay (
 | - | - |
 | `AuthError` | `UNAUTHENTICATED`, `INVALID_SIGNATURE`, `TIMESTAMP_OUT_OF_WINDOW`, `NONCE_REUSED`, `AGENT_UNKNOWN`, `API_KEY_UNKNOWN`, `AGENT_NOT_DELEGATED`, `AGENT_EXPIRED`, `AGENT_REVOKED`, `SCOPE_READ_ONLY`, `SCOPE_MARKET_NOT_ALLOWED`, `SCOPE_LEVERAGE_EXCEEDED`, `SCOPE_SPEND_CAP_EXCEEDED`, `TRADER_MISMATCH`, `TRADER_NOT_IN_BETA` |
 | `RateLimited` | `RATE_LIMITED` |
-| `BadRequest` | `VALIDATION_ERROR`, `CHAIN_NOT_FOUND`, `CHAIN_READ_ONLY`, `MARKET_NOT_FOUND`, `ORDER_NOT_FOUND`, `POSITION_NOT_FOUND`, `AGENT_NOT_FOUND`, `NOT_FOUND`, `IDEMPOTENCY_CONFLICT`, `ORDER_NOT_MODIFIABLE`, `PRECISION_ERROR`, `LEVERAGE_OUT_OF_RANGE`, `SIZE_BELOW_MINIMUM`, `MARKET_CLOSED`, `COLLATERAL_NOT_SUPPORTED`, `SIMULATION_REVERTED`, `SUBMISSION_MISMATCH`, `UNSUPPORTED`, `TOO_MANY_PREPARED_ORDERS` |
+| `BadRequest` | `VALIDATION_ERROR`, `CHAIN_NOT_FOUND`, `CHAIN_READ_ONLY`, `MARKET_NOT_FOUND`, `ORDER_NOT_FOUND`, `POSITION_NOT_FOUND`, `AGENT_NOT_FOUND`, `NOT_FOUND`, `IDEMPOTENCY_CONFLICT`, `ORDER_NOT_MODIFIABLE`, `PRECISION_ERROR`, `LEVERAGE_OUT_OF_RANGE`, `COUNTER_TRADE_NOT_ELIGIBLE`, `SIZE_BELOW_MINIMUM`, `MARKET_CLOSED`, `COLLATERAL_NOT_SUPPORTED`, `SIMULATION_REVERTED`, `SUBMISSION_MISMATCH`, `UNSUPPORTED`, `TOO_MANY_PREPARED_ORDERS` |
 | `ApiError` | `INTERNAL`, `UPSTREAM_UNAVAILABLE`, `NOT_READY` |
 
 An unknown code falls back on the HTTP status: 401/403 `AuthError`, 429 `RateLimited`,
-other 4XX `BadRequest`, otherwise `ApiError`. Over the WebSocket, where there is no status,
+other 4XX but 408 `BadRequest`, otherwise `ApiError`. A reply without a code, such as a
+proxy's page, is never a `BadRequest`, since it does not prove that the API refused. Over the WebSocket, where there is no status,
 an unknown code raises `ApiError`.
 
 `CHAIN_NOT_FOUND` is what a client built for `base`, `polygon` or `megaeth` gets today from
@@ -79,7 +81,7 @@ async with GTrade.new(agent=os.environ['GTRADE_AGENT_PRIVATE_KEY']) as client:
   try:
     await client.trading.account.positions(trader)
   except AuthError as e:
-    if e.args[0] == 'AGENT_NOT_DELEGATED':
+    if e.code == 'AGENT_NOT_DELEGATED':
       delegation_tx = e.args[2]['details']['delegationTx']  # send from the master wallet
 ```
 
@@ -98,24 +100,42 @@ async with GTrade.new() as client:
       'market': 'BTC/USD', 'side': 'long', 'type': 'market', 'size': '0.001', 'leverage': '10',
     })
   except BadRequest as e:
-    detail = e.args[2].get('details', {}).get('detail', '')
-    if e.args[0] == 'SIMULATION_REVERTED' and 'exceeds allowance' in detail:
+    if e.code == 'SIMULATION_REVERTED' and 'exceeds allowance' in str(e.args[2]):
       ...  # approve the Diamond from the master wallet, then prepare the order again
+    else:
+      raise
 ```
 
-A rejection after a transaction is broadcast is not an exception: the order moves to
+A rejection after a transaction is sent is not an exception: the order moves to
 `rejected` with a `reason` (see [Place & Manage Orders](../how-to/place-and-manage-orders.md)).
+
+## Hyperliquid-Compatible API Errors
+
+A refused query or action raises `ApiError` with gTrade's message, and an unknown market
+`BadRequest`. An `ApiError` whose `args[0]` is an HTTP status, or from a 408, is no proof of a refusal: the
+action may have been executed. An action answered with a 5xx raises `NetworkError`: it may have
+been executed, so check before sending it again. An order refused inside a batch does not raise: read its entry in `statuses`.
 
 ## Public Backend Errors
 
 The per-chain backend, Backend Global and pricing raise by HTTP status, with
 `(status, message)` as `args` (plus the `Retry-After` delay on a `RateLimited`): 401/403
-`AuthError`, 429 `RateLimited`, other 4XX
+`AuthError`, 429 `RateLimited`, another 4XX but 408 with the API's error message
 `BadRequest`, otherwise `ApiError`. An invalid address on the per-chain backend raises
 `BadRequest` too.
 
+## Node Errors
+
+`client.transactions` raises the same exceptions for your node, but never `BadRequest`. From `send_signed`, a
+`NetworkError` means the outcome is unknown, unless its `sent` is `False`. An `ApiError` means
+the node answered with an error and did not show the transaction, which may still execute if
+it was sent before or the error was a timeout. After either, re-send the same signed
+transaction: see [Retry Safely](../how-to/place-and-manage-orders.md#retry-safely).
+
 ## Raised Before Any Request
 
+- A request with a wrong, missing or misspelled field raises `BadRequest`. It carries only a
+  message naming the field, and its `code` is `None`.
 - `GTrade.new()` without `public=True` raises `AuthError` when neither credential is passed
   or set in the environment, or when the agent key is not a valid private key.
 - `GTrade.new()` raises `ValueError` for an unknown `chain`, or for `public=True` together
@@ -152,8 +172,8 @@ async with GTrade.new(public=True) as client:
 `GTrade.new(timeout=5.0, ws_timeout=10.0)` sets both, in seconds. `timeout` bounds every
 HTTP request. Order and position writes are the slowest calls, because the API simulates
 the transaction before answering, so raise it if they time out. `ws_timeout` bounds each
-WebSocket handshake and the Trading API's reply to every subscribe, unsubscribe and
-authentication. Either one running out raises `NetworkError`.
+WebSocket handshake and every reply awaited over a WebSocket. Either one running out raises
+`NetworkError`; an order may then still have been placed.
 
 ## Operational Guidance
 
@@ -161,12 +181,13 @@ authentication. Either one running out raises `NetworkError`.
   `UPSTREAM_UNAVAILABLE`) and `NetworkError` on reads, with backoff.
 - Never blindly retry a write that timed out: it may have gone through. A `clientId` on
   `orders.create` makes a retried create return the existing order instead of preparing a
-  second one, but it does not protect the broadcast: broadcast only an order still
-  `prepared` with no `txHash`, and on a retry re-send the transaction you already signed
-  rather than signing it again. The other writes take no `clientId`: check the order or
-  position first. See [Retry Safely](../how-to/place-and-manage-orders.md#retry-safely).
+  second one, but it does not protect the sending, and the other writes take none. Re-send
+  the transaction you already signed, even if the order reads `expired`, and sign a
+  replacement only with the same nonce. See [Retry Safely](../how-to/place-and-manage-orders.md#retry-safely).
 - Do not blindly retry `AuthError`.
 - A `ValidationError` usually means the API changed shape. Pass `validate=False` to one call,
   or `GTrade.new(validate=False)`, to receive the unvalidated data meanwhile.
+- After a `ValidationError` on a `hyperliquid.exchange` action, check the order before
+  repeating it: the action was already sent.
 
 See the upstream [errors reference](https://docs.gains.trade/developer/trading-api/errors).

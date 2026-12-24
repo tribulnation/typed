@@ -18,6 +18,12 @@ class ContestStats(TypedDict):
   """Total volume points."""
   top300VolumePoints: NotRequired[float]
   """Volume points of the top 300 traders."""
+  totalVolumeUsd: NotRequired[float]
+  """Volume traded, in USD."""
+  totalFeesUsd: NotRequired[float]
+  """Fees paid, in USD."""
+  topNVolumePoints: NotRequired[float]
+  """Volume points of the best-ranked traders together."""
 
 
 class Request(TypedDict):
@@ -60,6 +66,20 @@ class ContestDetails(TypedDict):
   """Aggregate statistics; `null` while `locked`."""
   serverTimeMs: NotRequired[TimestampMillis]
   """Server time of the response."""
+  publicJoin: NotRequired[bool]
+  """Whether anyone can join."""
+  feesTargetUsd: NotRequired[float | None]
+  """Fees at which the contest ends early, in USD; `null` without such a target."""
+  volumeTargetUsd: NotRequired[float | None]
+  """Volume at which the contest ends early, in USD; `null` without such a target."""
+  prizeShareOfFeesPct: NotRequired[float | None]
+  """Share of the fees paid out as prizes, in percent; `null` for fixed prizes."""
+  endIsBackstop: NotRequired[bool]
+  """Whether `end` is only the latest end of a contest with a target."""
+  counterTradeMultiplier: NotRequired[float]
+  """Weight of counter trades in the points."""
+  ownTimeMultipliers: NotRequired[bool]
+  """Whether the contest sets its own time multipliers."""
 
 
 class Get(PublicEndpoint):

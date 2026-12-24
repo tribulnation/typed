@@ -12,6 +12,9 @@ Two families share nothing but HTTP:
   per-chain backend also sends `{"type": "error", ...}` under a `200`: that is a
   `BadRequest`.
 
+A `408`, or another `4XX` whose body is not the API's own error, can come from a proxy and
+does not prove a refusal: it is a plain `ApiError`, never a `BadRequest`.
+
 A `RateLimited` always ends its `args` with the seconds the `Retry-After` header asks to
 wait (`None` when there is none, as over the WebSocket): `typed_core.RateLimited` has no
 field for it.
@@ -21,6 +24,7 @@ References:
 """
 
 from typing_extensions import Any, Mapping, NoReturn
+from decimal import Decimal
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 import json
@@ -70,6 +74,7 @@ BAD_REQUEST_CODES = frozenset(
     'ORDER_NOT_MODIFIABLE',
     'PRECISION_ERROR',
     'LEVERAGE_OUT_OF_RANGE',
+    'COUNTER_TRADE_NOT_ELIGIBLE',
     'SIZE_BELOW_MINIMUM',
     'MARKET_CLOSED',
     'COLLATERAL_NOT_SUPPORTED',
@@ -83,7 +88,8 @@ BAD_REQUEST_CODES = frozenset(
 
 
 def decode(response: httpx.Response) -> Any:
-  """The JSON body of a successful response, or `None` when it is empty.
+  """The JSON body of a successful response, non-integer numbers as `Decimal`, or `None`
+  when it is empty.
 
   Raises:
     ValidationError: The body is not JSON.
@@ -91,7 +97,7 @@ def decode(response: httpx.Response) -> Any:
   if not response.content:
     return None
   try:
-    return json.loads(response.content)
+    return json.loads(response.content, parse_float=Decimal)
   except ValueError:
     raise ValidationError(
       f'Expected a JSON body, got {response.headers.get("content-type")!r}: '
@@ -118,33 +124,41 @@ def retry_after(response: httpx.Response) -> float | None:
   return max(0.0, (when - datetime.now(timezone.utc)).total_seconds())
 
 
-def raise_status(status: int, *args: Any, retry_after: float | None = None) -> NoReturn:
+def raise_status(
+  status: int,
+  *args: Any,
+  own: bool,
+  code: int | str | None = None,
+  retry_after: float | None = None,
+) -> NoReturn:
   """Raise the `typed_core` exception matching an unsuccessful HTTP status.
 
   Args:
     status: The HTTP status.
     args: The exception's arguments.
+    own: Whether the body is the API's own error, not a proxy's.
+    code: The venue's error code, when the reply carried one.
     retry_after: The `Retry-After` delay, in seconds, appended to a `RateLimited`'s
       arguments.
 
   Raises:
     AuthError: Status `401` or `403`.
     RateLimited: Status `429`.
-    BadRequest: Any other `4XX` status.
-    ApiError: Any other status.
+    BadRequest: Any other `4XX` status but `408`, with the API's `own` error.
+    ApiError: Anything else. The request may have been executed.
   """
   if status in (401, 403):
-    raise AuthError(*args)
+    raise AuthError(*args, code=code)
   if status == 429:
-    raise RateLimited(*args, retry_after)
-  if 400 <= status < 500:
-    raise BadRequest(*args)
-  raise ApiError(*args)
+    raise RateLimited(*args, retry_after, code=code)
+  if own and 400 <= status < 500 and status != 408:
+    raise BadRequest(*args, code=code)
+  raise ApiError(*args, code=code)
 
 
 def raise_code(
   *,
-  code: str,
+  code: str | None,
   message: str,
   payload: Any,
   status: int | None = None,
@@ -153,7 +167,7 @@ def raise_code(
   """Raise the `typed_core` exception matching a Trading API error `code`.
 
   Args:
-    code: The error code, e.g. `AGENT_NOT_DELEGATED`.
+    code: The error code, e.g. `AGENT_NOT_DELEGATED`; `None` when the error has none.
     message: The error message.
     payload: The whole error object, `details` included, attached for the caller.
     status: The HTTP status, deciding the class of a code this mapping doesn't know.
@@ -168,14 +182,16 @@ def raise_code(
     ApiError: A server-side failure, or an unknown code without a status.
   """
   if code in AUTH_CODES:
-    raise AuthError(code, message, payload)
+    raise AuthError(code, message, payload, code=code)
   if code in RATE_LIMIT_CODES:
-    raise RateLimited(code, message, payload, retry_after)
+    raise RateLimited(code, message, payload, retry_after, code=code)
   if code in BAD_REQUEST_CODES:
-    raise BadRequest(code, message, payload)
+    raise BadRequest(code, message, payload, code=code)
   if code in SERVER_CODES or status is None:
-    raise ApiError(code, message, payload)
-  raise_status(status, code, message, payload, retry_after=retry_after)
+    raise ApiError(code, message, payload, code=code)
+  raise_status(
+    status, code, message, payload, own=True, code=code, retry_after=retry_after
+  )
 
 
 def is_trading_error(value: Any) -> bool:
@@ -210,7 +226,23 @@ def trading_result(response: httpx.Response) -> Any:
       status=response.status_code,
       retry_after=delay,
     )
-  raise_status(response.status_code, response.status_code, payload, retry_after=delay)
+  raise_status(
+    response.status_code, response.status_code, payload, own=False, retry_after=delay
+  )
+
+
+def hyperliquid_result(payload: Any) -> Any:
+  """The payload of a Hyperliquid-compatible reply, raising the error it may carry.
+
+  An error arrives under a success status, as `{"status": "err", "response": message}`. A
+  batch's per-item errors are not raised: each stays in its own entry of `statuses`.
+
+  Raises:
+    ApiError: `payload` is an error.
+  """
+  if isinstance(payload, Mapping) and payload.get('status') == 'err':
+    raise ApiError(payload.get('response'), payload)
+  return payload
 
 
 def typed_error_message(payload: Any) -> str | None:
@@ -263,6 +295,7 @@ def public_result(response: httpx.Response) -> Any:
     response.status_code,
     response.status_code,
     payload if message is None else message,
+    own=message is not None,
     retry_after=retry_after(response),
   )
 

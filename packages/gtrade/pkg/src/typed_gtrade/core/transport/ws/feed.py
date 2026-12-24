@@ -28,6 +28,7 @@ balances) and the pricing batches (each carries only some pairs) deliver every f
 from typing_extensions import Any, ClassVar, TypeVar, cast
 from abc import abstractmethod
 from dataclasses import dataclass, field
+from decimal import Decimal
 import json
 import logging
 
@@ -62,9 +63,10 @@ class FeedSocket(Streams[Any, None, None, None]):
     """Nothing to request: the feed pushes everything."""
 
   def parse_msg(self, msg: str | bytes) -> Subscription[Any] | None:
-    """Decode a frame and route it, dropping one that is not JSON."""
+    """Decode a frame, non-integer numbers as `Decimal`, and route it, dropping one that
+    is not JSON."""
     try:
-      obj = json.loads(msg)
+      obj = json.loads(msg, parse_float=Decimal)
     except ValueError:
       logger.warning('Dropping a non-JSON frame: %.200r', msg)
       return None

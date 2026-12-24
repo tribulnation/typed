@@ -77,7 +77,10 @@ Registration, delegation and gas are all per chain: the agent is registered on t
 the client you register it with, and its signatures are bound to that chain. Repeat the
 registration with a client built for each chain the agent trades on, then, on that chain:
 
-1. Send `delegationTx` from the master wallet. The agent turns `active` when it is mined:
+1. Send `delegationTx` from the master wallet, with your wallet app or with a client built
+   with the master key as `agent` and an
+   [`rpc_url`](how-to/place-and-manage-orders.md#choose-a-node): `transactions.sign`, then `transactions.send_signed`. The
+   agent turns `active` when it is mined:
    check with `client.trading.agents.get(agent.address)`.
 2. Send the agent a little ETH for gas.
 

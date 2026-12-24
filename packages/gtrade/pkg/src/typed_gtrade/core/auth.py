@@ -9,8 +9,8 @@ Two credentials exist, and either may be absent:
 - A read-only **API key** (`X-Gains-Api-Key`, or `{"op": "auth", "apiKey": ...}` on the
   WebSocket) authorizes private reads only.
 
-The trader's master wallet never reaches the client: registering or revoking an agent
-and issuing an API key carry its signature in the request body, over the typed data
+Registering or revoking an agent and issuing an API key carry the master wallet's
+signature in the request body, over the typed data
 `agent_authorization`, `agent_revocation` and `api_key_issue` build (re-exported publicly
 from `typed_gtrade.signing`). They take exactly the values the matching endpoints take,
 and encode them with the converters the request body uses, so the signed values and the

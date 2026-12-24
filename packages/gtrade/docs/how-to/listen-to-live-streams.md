@@ -1,10 +1,11 @@
 # Listen To Live Streams
 
-Three WebSocket feeds, each opened on its first subscription:
+Four WebSocket feeds, each opened on its first subscription:
 
 | Feed | Methods | Credentials |
 | - | - | - |
 | Trading API channels | `client.trading.streams.*` | Public channels: none. Private channels: agent key or API key |
+| Hyperliquid-compatible channels | `client.hyperliquid.streams.*` | None |
 | Backend contract events | `client.backend.streams.*` | None |
 | Live prices | `client.pricing.streams.*` | None |
 

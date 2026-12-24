@@ -103,9 +103,7 @@ def raise_error(reply: Frame):
     AuthError, RateLimited, BadRequest, ApiError: `reply` is `{"op": "error", ...}`.
   """
   if reply.get('op') == 'error':
-    raise_code(
-      code=str(reply.get('code')), message=str(reply.get('message')), payload=reply
-    )
+    raise_code(code=reply.get('code'), message=str(reply.get('message')), payload=reply)
 
 
 @dataclass(eq=False)

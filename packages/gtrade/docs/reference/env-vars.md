@@ -49,6 +49,8 @@ async with GTrade.new(public=True, urls={
 | `trading` | The Trading API chain root, `https://api.gains.trade/v1/{chain}` |
 | `trading_host` | The Trading API host for `system.health` and `system.ready`, `https://api.gains.trade` |
 | `trading_ws` | The Trading API WebSocket, `wss://api.gains.trade/v1/{chain}/ws` |
+| `hyperliquid` | The Hyperliquid-compatible API, `https://api.gains.trade/hl/{chain}` |
+| `hyperliquid_ws` | Its WebSocket, `wss://api.gains.trade/hl/{chain}/ws` |
 | `backend` | The per-chain backend, `https://backend-{chain}.gains.trade` |
 | `backend_ws` | The per-chain backend's event stream, `wss://backend-{chain}.gains.trade` |
 | `backend_global` | Backend Global, `https://backend-global.gains.trade` |

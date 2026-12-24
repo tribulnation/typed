@@ -2,6 +2,7 @@
 from functools import cached_property
 from .backend import Backend
 from .backend_global import BackendGlobal
+from .hyperliquid import Hyperliquid
 from .pricing import Pricing
 from .trading import Trading
 from typed_gtrade.core.base import GTradeBase
@@ -16,7 +17,7 @@ class GTrade(GTradeBase):
 
   @cached_property
   def backend(self) -> Backend:
-    """The client chain's trading backend: a cache of on-chain state (trading variables, open trades, per-trader variables) and a broadcast stream of contract events. Cached state and the trade events are in contract precision, unscaled: each field's description names its precision (trade prices are 1e10). `streams.new_trade_history` is the exception: its records carry prices and amounts already normalized, as JSON numbers.
+    """The client chain's trading backend: a cache of on-chain state (trading variables, open trades and pending orders, per-trader variables), reward distributions, the old contest endpoints, and a broadcast stream of contract events. Cached state and the trade events are in contract precision, unscaled: each field's description names its precision (trade prices are 1e10). `streams.new_trade_history` is the exception: its records carry prices and amounts already normalized, as JSON numbers.
 
     References:
       - [Upstream docs](https://docs.gains.trade/developer/integrators/backend)
@@ -25,12 +26,21 @@ class GTrade(GTradeBase):
 
   @cached_property
   def backend_global(self) -> BackendGlobal:
-    """Backend Global: protocol stats, trading history, per-trader history, stats and leaderboards, holding rates, contests and referrals, across chains (most reads take an explicit `chainId`).
+    """Backend Global, the venue's cross-chain service: protocol stats and holding rates, trading history, per-trader history, stats and leaderboards, contests, referrals, campaign eligibility, VIP status, wallet notifications and associations, USDC bridge records and Circle messages, web app releases, a Solana USDC balance, a Transak widget URL and the service's health. Most trading reads take an explicit `chainId`.
 
     References:
       - [Upstream docs](https://docs.gains.trade/developer/api-reference/introduction)
     """
     return BackendGlobal(client=self.backend_global_client)
+
+  @cached_property
+  def hyperliquid(self) -> Hyperliquid:
+    """The Hyperliquid-compatible API: Hyperliquid's `info` queries (markets, books, candles, accounts, orders, fills), `exchange` actions (orders, leverage, margin, agents) and WebSocket `streams`, served by gTrade, for code already written for Hyperliquid. gTrade relays these orders and pays their gas, so nothing has to be signed on-chain per order. New code is better served by `trading`.
+
+    References:
+      - [Upstream docs](https://docs.gains.trade/developer/trading-api/hyperliquid-compatibility)
+    """
+    return Hyperliquid(client=self.hyperliquid_client)
 
   @cached_property
   def pricing(self) -> Pricing:

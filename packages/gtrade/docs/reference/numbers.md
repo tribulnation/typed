@@ -6,8 +6,9 @@ sends it rather than normalizing:
 | Surface | Prices, sizes, amounts | In Python |
 | - | - | - |
 | `client.trading` | Decimal strings | `Decimal`, exact |
+| `client.hyperliquid` | Decimal strings | `Decimal`, exact |
 | `client.backend` | Integer strings at contract precision | `int`, unscaled |
-| `client.backend_global` | JSON numbers (referral USD amounts: decimal strings) | `float` (referral amounts: `Decimal`) |
+| `client.backend_global` | JSON numbers, mostly | `Decimal` for trades and referral amounts, `float` for statistics |
 | `client.pricing` | JSON numbers | `float` |
 
 ## Trading API
@@ -31,7 +32,8 @@ to get the real value:
 | Collateral amounts | The collateral token's decimals (6 for USDC, 18 for DAI) |
 | Position size in the traded asset (`positionSizeToken`) | 1e18 |
 
-Every field's docstring states its precision, so your editor shows it on hover.
+Docstrings state the precision, on the field or its class, where it is known. "Raw contract
+precision" means the venue does not document the scale.
 
 ```python
 from decimal import Decimal
@@ -46,14 +48,21 @@ async with GTrade.new(public=True) as client:
 
 A few backend values that the backend has already converted (collateral USD prices, for
 example) are plain floats, and the `new_trade_history()` stream pushes records whose prices
-and amounts are already normalized JSON numbers. The Trading API serves markets, positions and orders already
+and amounts are already normalized, as `Decimal`. The Trading API serves markets, positions and orders already
 scaled, so prefer `client.trading` when you don't need raw contract values.
 
 ## Backend Global & Pricing
 
-Both send JSON numbers, decoded as `float`: fine for display and analytics, not for exact
-accounting. Pricing snapshots are arrays indexed by `pairIndex`, with `None` for a pair
-that has no price; stream batches are flat `[pairIndex, price, ...]` arrays.
+Both send JSON numbers. A trade's price, size, leverage, fees and PnL are `Decimal`, exactly
+as sent. Statistics (leaderboards, volumes, contests) and Pricing are `float`: fine for
+display and analytics, not for accounting. Pricing snapshots are arrays indexed by
+`pairIndex`, with `None` for a pair that has no price; stream batches are flat
+`[pairIndex, price, ...]` arrays.
 
-Backend Global's referral USD amounts are the exception: they arrive as decimal strings and
-decode as `Decimal`; micro-USDC amounts are integers (divide by 1e6).
+Some Backend Global amounts are not JSON numbers:
+
+- Referral USD amounts are decimal strings (`Decimal`); micro-USDC amounts are `int` (divide
+  by 1e6).
+- `stats.apr`'s vault balances, bridge amounts and `solana_usdc_balance`'s
+  `tokenAmount.amount` are `int`, in the token's base units: divide by 10 to the power of its
+  decimals.

@@ -10,6 +10,7 @@ from .core import (
   LogicError,
   Chain,
 )
+from .core.transactions import SignedTransaction
 
 __all__ = [
   'GTrade',
@@ -22,4 +23,5 @@ __all__ = [
   'RateLimited',
   'LogicError',
   'Chain',
+  'SignedTransaction',
 ]

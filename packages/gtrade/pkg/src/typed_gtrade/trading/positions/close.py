@@ -11,7 +11,7 @@ class Request(TypedDict):
   id: str
   """Position id."""
   size: NotRequired[PlainDecimal | str]
-  """Amount to close, in the base asset; omit for a full close."""
+  """Amount to close, in the base asset; omit for a full close. Omitted, the API takes the position's displayed `size`, and refuses it with `PRECISION_ERROR` when that has more decimals than the market's `sizePrecision`. A larger amount closes the whole position, so name the size rounded up."""
   slippage: NotRequired[PlainDecimal | str]
   """Maximum slippage, in percent."""
 
@@ -31,7 +31,7 @@ class Close(TradingEndpoint):
 
     Args:
       id: Position id.
-      size: Amount to close, in the base asset; omit for a full close.
+      size: Amount to close, in the base asset; omit for a full close. Omitted, the API takes the position's displayed `size`, and refuses it with `PRECISION_ERROR` when that has more decimals than the market's `sizePrecision`. A larger amount closes the whole position, so name the size rounded up.
       slippage: Maximum slippage, in percent.
       validate: Override this call's response validation; falls back to the client-level default when omitted.
 
