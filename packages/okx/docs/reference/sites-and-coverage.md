@@ -104,7 +104,6 @@ These work, but the fields of their rows follow OKX's documentation and were not
 - `subaccount`: `list`, `custody_list`, `transfer_history`
 - `streams.account`: `positions`, `greeks`
 - `trade`: `easy_convert_history`, `one_click_repay_history_v2`
-
 - `finance`: `simple_earn.balance`, `simple_earn.lending_history`, `on_chain_earn.orders_active`, `on_chain_earn.orders_history`, `purchase_redeem_history` of ETH and SOL staking. `flexible_loan`: `loan_info`, `loan_history`, `interest_accrued`, `collateral_assets`
 - `block`: `rfqs`, `quotes`, `trades`
 - `trading_bot`: `orders_pending`, `orders_history`. `streams.trading_bot`: `grid.spot_orders`, `grid.contract_orders`, `recurring.orders`

@@ -183,9 +183,9 @@ OKX cancels all your open orders when the countdown ends, except spread orders, 
 
 ## Not Tested Live
 
-Placing, amending and canceling were tested with small spot orders, and trigger, `oco` and trailing stop orders were placed but never triggered. These follow OKX's documentation only:
+Placing, amending and canceling were tested with small spot orders, placing and canceling also with one X-Perp contract, and trigger, `oco` and trailing stop orders were placed but never triggered. These follow OKX's documentation only:
 
-- margin, futures, perpetual, option and event contract orders, and `close_position`
+- orders in margin pairs, swaps, dated futures, options and event contracts, and `close_position`
 - attached orders, and `chase`, `twap` and `smart_iceberg` orders
 - `mass_cancel`, which needs market maker protection
 - `easy_convert`, `one_click_repay` and `order_precheck`

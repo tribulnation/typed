@@ -92,7 +92,7 @@ async with OKX.new() as client:
 
 ## Not Tested Live
 
-- The fields of positions, loans and accrued interest, which follow OKX's documentation.
+- The fields of positions (except of X-Perps), loans and accrued interest, which follow OKX's documentation.
 - Methods that change a setting, such as `set_leverage`, `set_position_mode` and `set_account_level`.
 - Requesting a file of old bills, and downloading it.
 
