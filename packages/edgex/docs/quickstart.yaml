@@ -1,0 +1,112 @@
+env_setup:
+  body: >-
+    Create a `.env` with your edgeX credentials — see
+    [Authenticated setup](/typed/edgex/authenticated-setup) for where to find them.
+    Market data needs none of them.
+  code: |
+    # .env
+    EDGEX_ACCOUNT_ID="your_account_id"
+    EDGEX_API_KEY="your_api_key"
+    EDGEX_API_SECRET="your_api_secret"
+    EDGEX_PASSPHRASE="your_passphrase"
+    EDGEX_SIGNER_PRIVATE_KEY="0x..."  # to place orders
+
+install:
+  body: Install the client and `python-dotenv` to load the `.env` file.
+  code: pip install typed-edgex python-dotenv
+
+first_call:
+  body: Load the environment, then make your first call.
+  code: |
+    from dotenv import load_dotenv
+    from typed_edgex import EdgeX
+
+    load_dotenv()
+
+    async with EdgeX.new() as client:
+      asset = await client.account.asset()
+      for balance in asset['collateralAssetModelList']:
+        print(balance['totalEquity'], balance['availableAmount'])
+
+how_tos:
+  - title: Fetch market data
+    body: >-
+      Contracts, prices, order books, candles and funding. Public, no credentials needed.
+      Contracts are named by id — see
+      [Fetch market data](/typed/edgex/how-to/fetch-market-data).
+    code: |
+      async with EdgeX.new(public=True) as client:
+        metadata = await client.meta.metadata()  # contracts, their ids and trading rules
+        ids = {c['contractName']: c['contractId'] for c in metadata['contractList']}
+        btc = ids['BTCUSDC']  # 30000001
+        [ticker] = await client.quote.ticker(btc)  # prices; fundingRate is the next forecast
+        [book] = await client.quote.depth(btc, level=15)  # order book
+        candles = await client.quote.kline(contract_id=btc, kline_type='HOUR_1', price_type='LAST_PRICE', size=24)  # candles
+        [funding] = await client.funding.latest([btc])  # settled and forecast funding
+
+  - title: Listen to live streams
+    body: >-
+      Public order book, trade and price streams, plus your own account. A dropped connection
+      raises `NetworkError` and nothing resubscribes — see
+      [Listen to live streams](/typed/edgex/how-to/listen-to-live-streams).
+    code: |
+      # order book: a snapshot, then the changes (public)
+      async with client.streams.depth('30000001', level=15) as stream:
+        async for message in stream:
+          print(message['dataType'], message['data'][0]['bids'][:1])
+      # your orders, fills, balances and positions: a snapshot, then the changes
+      async with client.streams.account() as stream:
+        async for message in stream:
+          print(message['event'], message['data'].get('order'))
+
+  - title: Place & manage orders
+    body: >-
+      Signed limit orders, amendments and cancels. Placing and amending need the signer key.
+      Use a limit order with `IMMEDIATE_OR_CANCEL` to cap the price — see
+      [Place & manage orders](/typed/edgex/how-to/place-and-manage-orders).
+    code: |
+      from decimal import Decimal
+      from uuid import uuid4
+      placed = await client.order.create({
+        'type': 'LIMIT', 'contractId': '30000001', 'side': 'BUY',
+        'size': Decimal('0.001'), 'price': Decimal('40000'), 'timeInForce': 'POST_ONLY',
+        'clientOrderId': str(uuid4()),  # your id, to find the order if the reply is lost
+      })
+      [order] = await client.order.get([placed['orderId']])  # check its status
+      await client.order.amend({'orderId': order['id'], 'price': Decimal('40100'), 'size': Decimal('0.001')})  # move it
+      result = await client.order.cancel([order['id']])  # cancel it
+      print(result['cancelResultMap'])  # failures are reported here, not raised
+
+  - title: Fetch account data
+    body: >-
+      Balances, positions, fills and balance changes. No private key needed — see
+      [Fetch account data](/typed/edgex/how-to/fetch-account-data).
+    code: |
+      asset = await client.account.asset()  # equity, margin and positions
+      positions = await client.account.positions(['30000001'])  # some positions
+      fills = await client.order.fills(size=50)  # one page of fills
+      changes = await client.account.collateral_transactions(filter_type_list=['POSITION_FUNDING'])  # funding payments
+
+  - title: Paginate through results
+    body: >-
+      Every history call has a `_paged` variant — see
+      [Paginate through results](/typed/edgex/how-to/paginate-through-results).
+    code: |
+      fills = await client.order.fills_paged(size=100)  # every page, flattened
+      async for page in client.order.history_paged(size=100):
+        print(len(page))  # one page at a time
+
+  - title: Transfer & withdraw
+    body: >-
+      Move funds to another edgeX account or to a chain, signed with your wallet key — see
+      [Transfer & withdraw](/typed/edgex/how-to/transfer-and-withdraw).
+    code: |
+      from decimal import Decimal
+      from uuid import uuid4
+      available = await client.transfer.available(coin_id='1000')  # USDC you can transfer
+      created = await client.transfer.create(
+        coin_id='1000', amount=Decimal('10'), receiver_account_id='receiver_account_id',
+        transfer_reason='USER_TRANSFER', client_transfer_id=str(uuid4()),
+      )  # to another edgeX account
+      [transfer] = await client.transfer.transfers_out([created['transferOutId']])
+      print(transfer['status'])
