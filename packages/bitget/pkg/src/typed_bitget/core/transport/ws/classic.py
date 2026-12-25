@@ -32,7 +32,7 @@ class ClassicSocketStreamClient(BaseSocketStreamClient):
   dataclass field can't be narrowed in a subclass without breaking pyright's invariance check.
   """
 
-  symbol_key: ClassVar[str] = 'instId'
+  key_fields: ClassVar[tuple[str, ...]] = ('instType', 'instId')
 
   @classmethod
   def new(

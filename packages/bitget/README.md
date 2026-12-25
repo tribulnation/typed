@@ -22,7 +22,7 @@
   <a href="https://tribulnation.com/typed/bitget">
     <img src="https://img.shields.io/badge/docs-live-black" alt="Docs">
   </a>
-  <a href="LICENSE">
+  <a href="https://github.com/tribulnation/typed/blob/main/packages/bitget/LICENSE">
     <img src="https://img.shields.io/pypi/l/typed-bitget.svg" alt="License">
   </a>
 </p>
@@ -35,11 +35,16 @@
 ---
 
 ```python
+import asyncio
+
 from typed_bitget import Bitget
 
-async with Bitget.new(public=True) as client:
-  tickers = await client.uta.market.tickers(category='SPOT', symbol='BTCUSDT')
-  print(tickers)
+async def main():
+  async with Bitget.new(public=True) as client:
+    tickers = await client.uta.market.tickers(category='SPOT', symbol='BTCUSDT')
+    print(tickers)
+
+asyncio.run(main())
 ```
 
 Bitget runs two live API generations on the same account host: **Classic v2** (`client.classic`),
@@ -92,4 +97,4 @@ Typed Bitget follows the principles outlined in [this blog post](https://tribuln
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT — see [LICENSE](https://github.com/tribulnation/typed/blob/main/packages/bitget/LICENSE).

@@ -279,12 +279,11 @@ class BaseSocketStreamClient(StreamClient):
   public/private split at the owning `StreamEndpoint`, just which connection a call uses.
 
   Requires implementing (as a class attribute on the subclass):
-    `symbol_key`: the params key holding the per-subscription symbol (`"instId"` for
-      Classic, `"symbol"` for Uta) — used only to disambiguate concurrent subscriptions to
-      the same channel with different symbols, never sent as-is if absent.
+    `key_fields`: the `arg` fields that, with the channel, tell one subscription from
+      another. Bitget echoes them on every push, so they also route it.
   """
 
-  symbol_key: ClassVar[str]
+  key_fields: ClassVar[tuple[str, ...]]
 
   public_conn: BaseSocketConnection
   private_conn: BaseSocketConnection
@@ -320,18 +319,15 @@ class BaseSocketStreamClient(StreamClient):
         await self.private_conn.login(self.credentials)
 
   def _local_key_and_message_key(
-    self, channel: str, params: SubscriptionParams | None
-  ) -> 'tuple[str, Callable[[Notification], str] | None]':
-    symbol = (params or {}).get(self.symbol_key)
-    if symbol is None:
-      return channel, None
-    local_key = f'{channel}:{symbol}'
-    symbol_key = self.symbol_key
+    self, channel: str, params: SubscriptionParams
+  ) -> 'tuple[str, Callable[[Notification], str]]':
+    """The local key of one subscription, and how to read it off a push."""
 
-    def message_key(notification: Notification) -> str:
-      return f'{channel}:{notification.get("arg", {}).get(symbol_key)}'
+    def key(arg: Mapping[str, Any]) -> str:
+      # Bitget echoes a field left out of the request as `default`.
+      return ':'.join([channel, *(arg.get(f, 'default') for f in self.key_fields)])
 
-    return local_key, message_key
+    return key(params), lambda notification: key(notification.get('arg', {}))
 
   def subscribe(
     self,
