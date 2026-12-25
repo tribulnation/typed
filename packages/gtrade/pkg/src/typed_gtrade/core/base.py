@@ -1,7 +1,7 @@
 """Hand-written construction of every transport, and the bases the composed client
 classes subclass.
 
-The root binds one chain. Five surfaces hang off it, each with its own transports:
+The root binds one chain. Five API surfaces hang off it, each with its own transports:
 
 - `trading`: the Trading API, `client` (REST) and `streams_client` (WebSocket).
 - `hyperliquid`: the Hyperliquid-compatible API, one `client` for REST and WebSocket.
@@ -11,8 +11,9 @@ The root binds one chain. Five surfaces hang off it, each with its own transport
 
 Every transport is built once, in `GTradeBase.new()`, and forwarded field by field: a
 surface's REST routers take `client`, its `streams` router takes `streams_client`.
-`transactions`, which signs and sends what the Trading API prepares, is no endpoint: it is
-built here and exposed as is.
+`contract`, which builds orders without the Trading API, and `transactions`, which signs and
+sends them or what that API prepares, are no endpoints: they share one `node`, and are built
+here and exposed as they are.
 """
 
 from typing_extensions import Awaitable, Self, TypedDict
@@ -32,7 +33,9 @@ from .chains import (
   Chain,
   deployment_of,
 )
+from .contract import Contract
 from .hyperliquid_auth import ActionSigner
+from .node import Node
 from .transactions import Transactions
 from .transport.http import PublicHttpClient, TradingHttpClient
 from .transport.hyperliquid import HyperliquidTransport
@@ -211,7 +214,11 @@ class GTradeBase:
   credentials: Credentials | None
   """`None` for a public client."""
   transactions: Transactions
-  """Signs the transactions the Trading API prepares, and sends them."""
+  """Signs calls to gTrade's contract, and sends them."""
+  contract: Contract
+  """Builds market orders without the Trading API, and reads how they ended."""
+  node: Node
+  """The user's own, for `transactions` and `contract`."""
   trading_clients: TradingClients
   hyperliquid_client: HyperliquidTransport
   backend_clients: PublicClients
@@ -250,7 +257,7 @@ class GTradeBase:
       agent: The agent's private key or account: the trader's on-chain trading delegate,
         registered with `trading.agents`.
       api_key: A read-only Trading API key.
-      rpc_url: JSON-RPC URL of a node of `chain`, for `transactions`.
+      rpc_url: JSON-RPC URL of a node of `chain`, for `transactions` and `contract`.
       public: Read no credentials: public data only. Passing a credential too is an
         error, never silently ignored.
       validate: Validate responses by default.
@@ -291,6 +298,7 @@ class GTradeBase:
       """One HTTP client with the configured timeout."""
       return HttpClient(timeout=timeout)
 
+    node = Node(url=rpc_url, http=http())
     return cls(
       chain=chain,
       credentials=credentials,
@@ -298,9 +306,15 @@ class GTradeBase:
         account=account,
         chain_id=deployment.chain_id,
         diamond=deployment.diamond,
-        rpc_url=rpc_url,
-        http=http(),
+        node=node,
       ),
+      contract=Contract(
+        node=node,
+        chain_id=deployment.chain_id,
+        diamond=deployment.diamond,
+        agent=None if account is None else account.address,
+      ),
+      node=node,
       trading_clients=TradingClients(
         client=TradingHttpClient(
           base_url=urls.get('trading') or deployment.trading_url,
@@ -361,7 +375,7 @@ class GTradeBase:
 
   async def __aenter__(self) -> Self:
     await enter_all(
-      self.transactions,
+      self.node,
       self.trading_clients,
       self.hyperliquid_client,
       self.backend_clients,
@@ -372,7 +386,7 @@ class GTradeBase:
 
   async def __aexit__(self, exc_type, exc_value, traceback):
     await exit_all(
-      self.transactions.__aexit__(exc_type, exc_value, traceback),
+      self.node.__aexit__(exc_type, exc_value, traceback),
       self.trading_clients.__aexit__(exc_type, exc_value, traceback),
       self.hyperliquid_client.__aexit__(exc_type, exc_value, traceback),
       self.backend_clients.__aexit__(exc_type, exc_value, traceback),

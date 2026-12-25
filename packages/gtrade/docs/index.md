@@ -26,7 +26,7 @@ pip install typed-gtrade
 
 ## Surfaces
 
-`GTrade.new(chain=...)` binds one chain and composes five surfaces:
+`GTrade.new(chain=...)` binds one chain and composes six surfaces:
 
 | Attribute | Serves | Credentials |
 | - | - | - |
@@ -34,6 +34,7 @@ pip install typed-gtrade
 | `client.hyperliquid` | gTrade's own copy of Hyperliquid's API: it trades on gTrade, never on Hyperliquid. gTrade pays the gas; while its relayer is off, actions fail. `side` on fills and trades is the position's, so closing a long shows `B` | None for `info` and `streams`. `exchange` needs an agent approved with `exchange.approve_agent`, which delegates to gTrade's relayer: a wallet has one delegate, so this replaces an agent of `trading.agents` |
 | `client.backend` | The chain's trading backend: trading variables, open trades, per-trader variables, rewards, legacy contests, and its contract-event stream (`client.backend.streams`) | None |
 | `client.backend_global` | Protocol stats, history, leaderboards, contests, campaigns, referrals, VIP, notifications and bridging, for every chain | None |
+| `client.contract` | gTrade's contract itself: market orders built without the Trading API, and their outcome read from the chain through your node (`rpc_url`), on Arbitrum and its testnet | None to read; an agent key to sign |
 | `client.pricing` | Price snapshots and the live price stream, indexed by `pairIndex` | None |
 
 The Trading API serves Arbitrum (the default) and its testnet
@@ -58,6 +59,7 @@ sends through your node (`rpc_url`). See [Place & Manage Orders](how-to/place-an
 - [Query Protocol Data](how-to/query-protocol-data.md)
 - [Fetch Account Data](how-to/fetch-account-data.md)
 - [Place & Manage Orders](how-to/place-and-manage-orders.md)
+- [Trade Through the Contract](how-to/trade-through-the-contract.md)
 - [Paginate Through Results](how-to/paginate-through-results.md)
 - [Listen To Live Streams](how-to/listen-to-live-streams.md)
 
