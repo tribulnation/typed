@@ -1,20 +1,16 @@
-"""Signing and sending the transactions the Trading API prepares, through the user's own
-RPC node."""
+"""Signing and sending transactions to gTrade's contract, through the user's own RPC node."""
 
 from typing_extensions import TYPE_CHECKING, Any
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 import asyncio
-import re
 
-import httpx
 from eth_account.signers.local import LocalAccount
 
-from typed_core.http import HttpClient
 from typed_core.validation import TypedDict, validator
 
-from .envelope import raise_status, retry_after
 from .exc import ApiError, AuthError, LogicError, NetworkError, ValidationError
+from .node import Node, parse_quantity
 from .types import timestamp_millis
 
 if TYPE_CHECKING:
@@ -40,14 +36,6 @@ class NodeTransaction(TypedDict):
   """The block it was mined in, in hex; `None` until then. It may have reverted there."""
 
 
-def parse_quantity(value: object) -> int:
-  """Parse a number from a node, which sends it as `0x`-prefixed hex."""
-  if isinstance(value, str) and re.fullmatch('0x[0-9a-fA-F]+', value):
-    return int(value, 16)
-  else:
-    raise ValidationError('The node answered with no number')
-
-
 def is_past(time: datetime | int) -> bool:
   """Whether `time` has passed: a datetime, or the raw milliseconds of an unvalidated
   response."""
@@ -58,22 +46,14 @@ def is_past(time: datetime | int) -> bool:
 
 @dataclass(kw_only=True)
 class Transactions:
-  """Signs prepared transactions with the client's agent key and sends them."""
+  """Signs calls to gTrade's contract with the client's agent key and sends them."""
 
   account: LocalAccount | None = field(default=None, repr=False)
   chain_id: int
   diamond: str
   """The chain's gTrade contract, the only one `sign` signs calls to."""
-  rpc_url: str | None = field(default=None, repr=False)
-  """JSON-RPC URL of a node of the client's chain. Often carries a key."""
-  http: HttpClient = field(default_factory=HttpClient)
-
-  async def __aenter__(self):
-    await self.http.__aenter__()
-    return self
-
-  async def __aexit__(self, exc_type, exc_value, traceback):
-    await self.http.__aexit__(exc_type, exc_value, traceback)
+  node: Node
+  """A node of the client's chain."""
 
   async def sign(
     self,
@@ -82,10 +62,11 @@ class Transactions:
     nonce: int | None = None,
     max_fee_per_gas: int | None = None,
   ) -> SignedTransaction:
-    """Sign a prepared transaction with the client's agent key, without sending it.
+    """Sign a transaction with the client's agent key, without sending it.
 
     Only a call to gTrade's contract that sends no ETH is signed. What the call does is not
-    checked: `data` is signed as the API prepared it.
+    checked: `data` is signed as it is. When it has no `gas`, as those of `contract`, the node
+    runs it first, and one that would fail is not signed.
 
     Pass both `nonce` and `max_fee_per_gas` to sign without calling the node, unless the
     transaction has no `gas` (a `delegationTx` never does). Without a `nonce`,
@@ -94,8 +75,8 @@ class Transactions:
     succession, pass `nonce` and count it yourself.
 
     Args:
-      transaction: The `transaction` a write answered with, or an agent's `delegationTx`
-        (on a client built with the master wallet as `agent`).
+      transaction: What `contract` built, the `transaction` a write answered with, or an
+        agent's `delegationTx` (on a client built with the master wallet as `agent`).
       nonce: The wallet's next transaction number. Read from the node by default.
       max_fee_per_gas: The highest gas price to accept, in wei: the wallet must hold enough
         to pay it, but is charged the block's own price. By default, twice the latest
@@ -105,8 +86,8 @@ class Transactions:
       AuthError: The client has no agent key.
       LogicError: The transaction has expired, is for another chain or contract, or sends
         ETH; or a value has to be read from the node and the client has no valid `rpc_url`.
-      ApiError: The node refused a read, or the transaction would revert (its gas is
-        estimated when the API gave none).
+      ApiError: The node refused a read, or the transaction would fail: then `code` is the
+        contract's error, such as `InsufficientCollateral`.
       NetworkError: The node could not be reached, or answered with a 5xx status.
       ValidationError: The node answered a read with something else.
     """
@@ -132,7 +113,8 @@ class Transactions:
     async def gas() -> int:
       """The gas limit."""
       if prepared_gas is None:
-        return parse_quantity(await self._rpc('eth_estimateGas', call))
+        # The price of posting the data can rise before it is mined. Unused gas costs nothing.
+        return parse_quantity(await self.node.call('eth_estimateGas', call)) * 5 // 4
       else:
         return int(prepared_gas)
 
@@ -146,7 +128,7 @@ class Transactions:
     async def fee_cap() -> int:
       """The highest gas price to accept."""
       if max_fee_per_gas is None:
-        block = await self._rpc('eth_getBlockByNumber', 'latest', False)
+        block = await self.node.call('eth_getBlockByNumber', 'latest', False)
         fee = block.get('baseFeePerGas') if isinstance(block, dict) else None
         return 2 * parse_quantity(fee)
       else:
@@ -184,7 +166,7 @@ class Transactions:
       NetworkError: The outcome is unknown, unless `sent` is `False`: then this call sent nothing.
     """
     try:
-      sent = await self._rpc('eth_sendRawTransaction', transaction.raw)
+      sent = await self.node.call('eth_sendRawTransaction', transaction.raw)
     except ValidationError as error:
       raise NetworkError(
         'Cannot tell whether the node took the transaction', error
@@ -203,9 +185,13 @@ class Transactions:
         raise NetworkError('The node did not answer with the hash of the transaction')
     return transaction.hash
 
-  async def nonce(self) -> int:
+  async def nonce(self, *, block: int | None = None) -> int:
     """The agent wallet's next transaction number, as the node sees it: it may not count a
     transaction just sent.
+
+    Args:
+      block: Count only the transactions mined up to this block. After a restart, one
+        signed with this number cannot run beside one that is still on its way.
 
     Raises:
       AuthError: The client has no agent key.
@@ -216,7 +202,11 @@ class Transactions:
     """
     if self.account is None:
       raise AuthError("The nonce is the agent's: build the client with `agent`.")
-    count = await self._rpc('eth_getTransactionCount', self.account.address, 'pending')
+    count = await self.node.call(
+      'eth_getTransactionCount',
+      self.account.address,
+      'pending' if block is None else hex(block),
+    )
     return parse_quantity(count)
 
   async def get(self, hash: str) -> NodeTransaction | None:
@@ -229,7 +219,7 @@ class Transactions:
       NetworkError: The node could not be reached, or answered with a 5xx status.
       ValidationError: The node answered with something else.
     """
-    found = await self._rpc('eth_getTransactionByHash', hash)
+    found = await self.node.call('eth_getTransactionByHash', hash)
     if found is not None:
       try:
         transaction = validator(NodeTransaction).python(found)
@@ -239,53 +229,3 @@ class Transactions:
       if transaction['hash'].lower() != hash.lower():
         raise ValidationError('The node answered with another transaction')
       return transaction
-
-  async def _rpc(self, method: str, *params: Any) -> Any:
-    """Call the node and return the `result`.
-
-    Raises:
-      LogicError: The client has no `rpc_url`, or it is not a valid URL.
-      AuthError, RateLimited: The node refused the HTTP request.
-      ApiError: The node answered with an error.
-      NetworkError: The node could not be reached, or answered with a 5xx status.
-      ValidationError: The reply is not a JSON-RPC response.
-    """
-    if self.rpc_url is None:
-      raise LogicError('This needs a node: build the client with `rpc_url`')
-    call = {'jsonrpc': '2.0', 'id': 1, 'method': method, 'params': params}
-    # The URL often carries a key: errors and tracebacks leave it out, and quote only a
-    # JSON-RPC error, since other replies often repeat the path.
-    try:
-      if (httpx.URL(self.rpc_url).port or 0) > 65535:
-        raise httpx.InvalidURL('port out of range')
-      response = await self.http.request('POST', self.rpc_url, json=call)
-    except httpx.InvalidURL:
-      raise LogicError('`rpc_url` is not a valid URL') from None
-    except NetworkError as error:
-      raise NetworkError(
-        f'Could not reach the node for {method}', sent=error.sent
-      ) from error.__cause__
-    status = response.status_code
-    if response.is_server_error:
-      raise NetworkError(f'The node answered {status}')
-    try:
-      reply = response.json()
-    except ValueError:
-      reply = None
-    error = reply.get('error') if isinstance(reply, dict) else None
-    code = error.get('code') if isinstance(error, dict) else None
-    details = error if code is not None else None
-    if not response.is_success:
-      raise_status(
-        status,
-        status,
-        details,
-        own=False,  # a node's 4XX does not prove that it refused the transaction
-        code=code,
-        retry_after=retry_after(response),
-      )
-    if error is not None:
-      raise ApiError(method, details, code=code)
-    if isinstance(reply, dict) and 'result' in reply:
-      return reply['result']
-    raise ValidationError(f'The node answered {method} with no JSON-RPC response')

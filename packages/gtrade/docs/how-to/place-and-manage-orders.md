@@ -8,6 +8,8 @@ write simulates the request and returns the order with an **unsigned EVM transac
 `client.transactions` signs it with the agent key and sends it through your node
 (`rpc_url`); the agent pays the gas.
 
+To trade without this API in between, see [Trade Through the Contract](trade-through-the-contract.md).
+
 ## First Trade Checklist
 
 1. Register an agent and, for a separate agent, send its `delegationTx` from the master

@@ -10,6 +10,14 @@ from .core import (
   LogicError,
   Chain,
 )
+from .core.trades import (
+  Canceled,
+  Filled,
+  OpenTrade,
+  PendingOrder,
+  PlacedOrder,
+  TraderState,
+)
 from .core.transactions import SignedTransaction
 
 __all__ = [
@@ -24,4 +32,10 @@ __all__ = [
   'LogicError',
   'Chain',
   'SignedTransaction',
+  'TraderState',
+  'OpenTrade',
+  'PendingOrder',
+  'PlacedOrder',
+  'Filled',
+  'Canceled',
 ]
