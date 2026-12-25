@@ -32,7 +32,7 @@ class UtaSocketStreamClient(BaseSocketStreamClient):
   field can't be narrowed in a subclass without breaking pyright's invariance check.
   """
 
-  symbol_key: ClassVar[str] = 'symbol'
+  key_fields: ClassVar[tuple[str, ...]] = ('instType', 'symbol', 'interval')
 
   @classmethod
   def new(
