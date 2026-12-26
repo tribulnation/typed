@@ -10,7 +10,7 @@ async with Bitget.new() as client:
   except AuthError:
     ...  # missing/invalid credentials, or a signature Bitget rejected
   except RateLimited:
-    ...  # HTTP 429, or embedded code 1001 ("request too frequent")
+    ...  # HTTP 429, or embedded code 429 or 1001 ("request too frequent")
   except BadRequest:
     ...  # invalid parameters, rejected locally or by Bitget
   except ApiError:
@@ -34,7 +34,7 @@ and the embedded `code`:
 | HTTP 4xx (other) | `BadRequest` |
 | HTTP 5xx / other unsuccessful | `ApiError` |
 | code `40001`–`40003`, `40005`, `40006`, `40008`–`40012`, `40014`, `40016`, `40018`, `40037` | `AuthError` |
-| code `1001` | `RateLimited` |
+| code `429`, `1001` | `RateLimited` |
 | code `40017`, `40019`, `40034`, `400172`, `40707`, `40709` | `BadRequest` |
 | any other non-`"00000"` code | `ApiError` |
 

@@ -56,8 +56,9 @@ AUTH_CODES = frozenset(
 """Missing/invalid key, secret, signature, passphrase, timestamp, permission or IP binding —
 from Bitget's own error-code table, confirmed live for `40006`."""
 
-RATE_LIMIT_CODES = frozenset({'1001'})
-"""Request too frequent / throttled."""
+RATE_LIMIT_CODES = frozenset({'429', '1001'})
+"""Request too frequent / throttled. An endpoint's own limit answers HTTP `429` with `429` as
+the embedded code too, confirmed live on `uta/account/fee_rate`."""
 
 BAD_REQUEST_CODES = frozenset({'40017', '40019', '40034', '400172', '40707', '40709'})
 """Malformed or missing request parameters — confirmed live for `400172`."""
