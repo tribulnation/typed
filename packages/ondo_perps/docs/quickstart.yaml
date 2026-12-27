@@ -1,0 +1,110 @@
+env_setup:
+  body: >-
+    Create a `.env` with an API key and its secret. See
+    [Authenticated setup](/typed/ondo_perps/authenticated-setup). Most market data needs neither.
+  code: |
+    # .env
+    ONDO_PERPS_API_KEY="your_api_key"
+    ONDO_PERPS_API_SECRET="your_api_secret"
+
+install:
+  body: Install the client and `python-dotenv` to load the `.env` file.
+  code: pip install typed-ondo-perps python-dotenv
+
+first_call:
+  body: Load the environment, then make your first call.
+  code: |
+    from dotenv import load_dotenv
+    from typed_ondo_perps import OndoPerps
+
+    load_dotenv()
+
+    async with OndoPerps.new() as client:
+      balance = await client.margin_account.balance()
+      print(balance['marginBalance'], balance['availableMargin'])
+
+how_tos:
+  - title: Fetch market data
+    body: >-
+      Markets, prices, order books, trades and candles. Only candles need an API key. See
+      [Fetch market data](/typed/ondo_perps/how-to/fetch-market-data).
+    code: |
+      from datetime import datetime, timedelta, timezone
+      markets = await client.markets.list()  # price and size steps
+      contracts = await client.market_data.contracts()  # prices, volume, funding
+      book = await client.market_data.depth('XAU-USD.P', depth=10)  # order book
+      trades = await client.market_data.trades(market='XAU-USD.P', limit=50)  # latest trades
+      now = datetime.now(timezone.utc)
+      candles = await client.market_data.candles(
+        market='XAU-USD.P', resolution='60', from_=now - timedelta(days=1), to=now
+      )  # hourly candles
+
+  - title: Listen to live streams
+    body: >-
+      Market and account channels over one WebSocket connection. See
+      [Listen to live streams](/typed/ondo_perps/how-to/listen-to-live-streams).
+    code: |
+      # best bid and ask of one market
+      async with client.streams.public.top_of_book(['XAU-USD.P']) as stream:
+        async for update in stream:
+          for book in update['data']:
+            print(book['bids'], book['asks'])
+      # changes to your orders
+      async with client.streams.private.orders() as stream:
+        async for update in stream:
+          for order in update['data']:
+            print(order['orderId'], order['status'], order['filledSize'])
+
+  - title: Place & manage orders
+    body: >-
+      Limit, market, stop and TWAP orders, amends and cancels. Uses real funds in production.
+      Orders have been tested only in the sandbox, and amends not at all: try
+      `OndoPerps.new(sandbox=True)` first. See
+      [Place & manage orders](/typed/ondo_perps/how-to/place-and-manage-orders).
+    code: |
+      from decimal import Decimal
+      order = await client.orders.create({
+        'type': 'limit', 'market': 'XAU-USD.P', 'side': 'buy',
+        'price': Decimal('3500'), 'size': Decimal('0.01'), 'postOnly': True,
+      })  # place a post-only limit order
+      await client.orders.cancel(order['orderId'])  # cancel it
+      await client.orders.cancel_all()  # cancel every resting perps order
+
+  - title: Fetch account data
+    body: >-
+      Balances, positions, orders and history. See
+      [Fetch account data](/typed/ondo_perps/how-to/fetch-account-data).
+    code: |
+      balance = await client.margin_account.balance()  # margin and PnL
+      positions = await client.positions.list()  # open positions
+      orders = await client.orders.list(limit=50)  # one page of orders
+      fills = await client.fills.list(limit=50)  # one page of fills
+      spot = await client.spot.balances.list()  # spot balances
+
+  - title: Paginate through results
+    body: >-
+      Paged calls have a `_paged` variant that reads every page. See
+      [Paginate through results](/typed/ondo_perps/how-to/paginate-through-results).
+    code: |
+      fills = await client.fills.list_paged(market='XAU-USD.P')  # every page, as one list
+      async for page in client.market_data.trades_paged(market='XAU-USD.P', limit=500):
+        print(len(page))  # one page at a time
+        break
+
+  - title: Deposit, withdraw & transfer
+    body: >-
+      Deposit addresses, withdrawals and moves between wallets. Deposits and moves between
+      wallets have been tested only in the sandbox, and withdrawals never: start with a small amount.
+      See
+      [Deposit, withdraw & transfer](/typed/ondo_perps/how-to/deposit-withdraw-and-transfer).
+    code: |
+      from decimal import Decimal
+      account_id = (await client.account.get())['accountID']
+      address = await client.wallet.provision_address(
+        network='arbitrum', symbol='USDC',
+        deposit_destination={'id': account_id, 'wallet': 'margin'},
+      )  # where to send a deposit
+      await client.spot.balances.transfer(
+        from_={'id': account_id, 'wallet': 'margin'}, to={'id': account_id, 'wallet': 'spot'},
+        symbol='USDC', amount=Decimal('100'),
+      )  # move USDC to the spot wallet
