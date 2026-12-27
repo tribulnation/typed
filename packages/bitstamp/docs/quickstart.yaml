@@ -1,0 +1,121 @@
+env_setup:
+  body: >-
+    Create a `.env` with your API credentials — see
+    [API keys setup](/typed/bitstamp/api-keys) for how to create them. Market data needs none.
+  code: |
+    # .env
+    BITSTAMP_API_KEY="your_api_key"
+    BITSTAMP_API_SECRET="your_api_secret"
+
+install:
+  body: Install the client and `python-dotenv` to load the `.env` file.
+  code: pip install typed-bitstamp python-dotenv
+
+first_call:
+  body: >-
+    Load the environment, then make your first call. For market data only, use
+    `Bitstamp.new(public=True)`, which needs no keys.
+  code: |
+    from dotenv import load_dotenv
+    from typed_bitstamp import Bitstamp
+
+    load_dotenv()
+
+    async with Bitstamp.new() as client:
+      ticker = await client.market.ticker('btcusd')
+      print(ticker['last'])
+
+how_tos:
+  - title: Fetch market data
+    body: >-
+      Tickers, order books, candles, trades and funding rates. Public, no credentials needed.
+      See [the guide](/typed/bitstamp/how-to/fetch-market-data).
+    code: |
+      ticker = await client.market.ticker('btcusd')  # one ticker
+      book = await client.market.order_book('btcusd')  # order book
+      candles = await client.market.ohlc('btcusd', step=3600, limit=24)  # hourly candles
+      trades = await client.market.transactions('btcusd', time='hour')  # recent trades
+      markets = await client.market.markets()  # every market
+      funding = await client.market.funding_rate('btcusd-perp')  # perpetual funding rate
+
+  - title: Fetch account data
+    body: >-
+      Balances, fees, transactions and positions. Needs credentials that can read them.
+      See [the guide](/typed/bitstamp/how-to/fetch-account-data).
+    code: |
+      balances = await client.account.balances.account_balances()  # every balance
+      fees = await client.account.fees.trading_fee('btcusd')  # your trading fees
+      history = await client.account.transactions.user_transactions(limit=100)  # trades and movements
+      positions = await client.derivatives.open_positions()  # open perpetual positions
+      margin = await client.derivatives.margin_info()  # margin and collateral
+
+  - title: Place & manage orders
+    body: >-
+      Place, inspect and cancel orders. Needs credentials that can trade. After a network error
+      the order may exist: read [the guide](/typed/bitstamp/how-to/place-and-manage-orders)
+      before sending it again.
+    code: |
+      from uuid import uuid4
+
+      order = await client.orders.buy_limit(
+        market_symbol='btcusd', price='20000', amount='0.001', client_order_id=str(uuid4())
+      )  # place a limit order
+      state = await client.orders.order_status({'id': order['id']})  # check it
+      open_orders = await client.orders.open_orders()  # list open orders
+      await client.orders.cancel_order({'id': order['id']})  # cancel it
+      await client.orders.cancel_market_orders('btcusd')  # cancel every order in one market
+      await client.orders.cancel_all_orders()  # cancel every order
+
+  - title: Paginate through results
+    body: >-
+      Methods that end in `_paged` fetch page after page. See
+      [the guide](/typed/bitstamp/how-to/paginate-through-results).
+    code: |
+      async for page in client.account.transactions.user_transactions_paged(limit=100):
+        print(len(page))  # one page at a time
+      earned = await client.earn.transactions_paged()  # every page in one list
+
+  - title: Listen to live streams
+    body: >-
+      Public market data, and your own orders and trades. See
+      [the guide](/typed/bitstamp/how-to/listen-to-live-streams).
+    code: |
+      async with client.streams.public.order_book('btcusd') as books:
+        async for message in books:
+          print(message['data']['bids'][0])  # best bid (public)
+          break
+      async with client.streams.private.my_orders('btcusd') as orders:
+        async for message in orders:
+          print(message['event'], message['data']['id'])  # your orders (needs credentials)
+          break
+
+  - title: Manage earn products
+    body: >-
+      Staking and lending. Needs credentials. See
+      [the guide](/typed/bitstamp/how-to/manage-earn-products).
+    code: |
+      from decimal import Decimal
+
+      subscriptions = await client.earn.subscriptions()  # what is staked or lent
+      await client.earn.subscribe(
+        'ETH', earn_type='STAKING', earn_term='FLEXIBLE', amount=Decimal('0.1')
+      )  # stake an amount
+      await client.earn.unsubscribe(
+        'ETH', earn_type='STAKING', earn_term='FLEXIBLE', amount=Decimal('0.1')
+      )  # take it out
+      history = await client.earn.transactions(limit=100)  # rewards and changes
+
+  - title: Manage deposit/withdrawal methods
+    body: >-
+      Networks, addresses, fees and withdrawals. Needs credentials. A withdrawal moves real
+      funds: read [the guide](/typed/bitstamp/how-to/manage-deposit-withdrawal-methods) first.
+    code: |
+      currencies = await client.market.currencies()  # networks and their status
+      address = await client.wallet.deposits.crypto_deposit_address(
+        currency='btc', network='bitcoin'
+      )  # deposit address
+      fee = await client.account.fees.withdrawal_fee(currency='btc', network='bitcoin')  # fee
+      withdrawal = await client.wallet.withdrawals.crypto_withdrawal(
+        currency='btc', network='bitcoin', amount='0.01', address='your_address'
+      )  # request a withdrawal
+      requests = await client.wallet.withdrawals.withdrawal_requests()  # list withdrawals
