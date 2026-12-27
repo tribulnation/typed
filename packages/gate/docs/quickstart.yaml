@@ -1,0 +1,93 @@
+env_setup:
+  body: >-
+    Create a `.env` with your API credentials. Both are required. See
+    [API keys setup](/typed/gate/api-keys) for how to create them.
+  code: |
+    # .env
+    GATE_API_KEY="your_api_key"
+    GATE_API_SECRET="your_api_secret"
+
+install:
+  body: Install the client and `python-dotenv` to load the `.env` file.
+  code: pip install typed-gate python-dotenv
+
+first_call:
+  body: >-
+    Load the environment, then make your first call. For public data only, use
+    `Gate.new(public=True)`, which needs no credentials.
+  code: |
+    from dotenv import load_dotenv
+    from typed_gate import Gate
+
+    load_dotenv()
+
+    async with Gate.new() as client:
+      [ticker] = await client.spot.tickers(currency_pair='BTC_USDT')
+      print(ticker['last'])
+
+how_tos:
+  - title: Fetch market data
+    body: Markets, tickers, order books, candles and trades. Public, no credentials needed. Futures sizes are in contracts, not in coins.
+    code: |
+      pairs = await client.spot.currency_pairs()  # spot markets
+      contracts = await client.futures.contracts('usdt')  # perpetuals settled in USDT
+      book = await client.spot.order_book(currency_pair='BTC_USDT', limit=5)  # order book
+      candles = await client.spot.candlesticks(currency_pair='BTC_USDT', interval='1h')  # candles
+      trades = await client.spot.trades(currency_pair='BTC_USDT')  # recent trades
+      rates = await client.futures.funding_rate_history('BTC_USDT', settle='usdt')  # funding rates
+
+  - title: Fetch account data
+    body: Balances, positions, fills and account history. Needs a key with read permission. Never run on a real or test account yet.
+    code: |
+      balances = await client.spot.accounts()  # spot account
+      margin = await client.futures.accounts('usdt')  # futures account
+      positions = await client.futures.positions('usdt', holding=True)  # open positions
+      fills = await client.futures.my_trades('usdt')  # recent fills
+      changes = await client.spot.account_book()  # balance changes
+
+  - title: Place & manage orders
+    body: Place, query, amend and cancel orders. Needs a key with write permission. Gate's EU site offers no perpetuals. Never run on a real or test account yet.
+    code: |
+      [ticker] = await client.spot.tickers(currency_pair='BTC_USDT')
+      price = str(ticker['last'] * 98 // 100)  # 2% below the market
+      await client.spot.create_order({  # place a spot order
+        'currency_pair': 'BTC_USDT', 'side': 'buy', 'amount': '0.001',
+        'price': price, 'time_in_force': 'poc', 'text': 't-myorder1',
+      })
+      await client.futures.create_order(  # place a futures order: 10 contracts
+        {'contract': 'BTC_USDT', 'size': '10', 'price': price, 'tif': 'poc', 'text': 't-myorder2'},
+        settle='usdt',
+      )
+      order = await client.futures.order(order_id='t-myorder2', settle='usdt')  # query it
+      await client.futures.amend_order(order_id='t-myorder2', settle='usdt', size='5')  # amend it
+      await client.futures.cancel_order(order_id='t-myorder2', settle='usdt')  # cancel it
+
+  - title: Paginate through results
+    body: Walk a long history automatically. This one is private, and has never run on a real or test account yet.
+    code: |
+      async for page in client.futures.my_trades_paged('usdt'):  # one page at a time
+        print(len(page))
+
+      fills = await client.futures.my_trades_paged('usdt')  # or everything at once
+
+  - title: Listen to live streams
+    body: Subscribe to public and private channels. The private ones have never run on a real or test account yet.
+    code: |
+      async with client.streams.futures.tickers(['BTC_USDT'], settle='usdt') as tickers:  # tickers
+        async for message in tickers:
+          print(message['result'][0]['last'])
+          break
+
+      async with client.streams.spot.orders_v2(['!all']) as orders:  # your orders
+        async for message in orders:
+          print(message['result'])
+
+  - title: Manage deposits & withdrawals
+    body: Networks, addresses, history, transfers and withdrawals. Withdrawing needs its own permission. Except for `currency_chains`, never run on a real or test account yet.
+    code: |
+      networks = await client.wallet.currency_chains('USDT')  # networks
+      address = await client.wallet.deposit_address('USDT')  # deposit addresses
+      deposits = await client.wallet.deposits(currency='USDT')  # deposit history
+      await client.wallet.transfer(  # spot to futures
+        currency='USDT', from_='spot', to='futures', amount='100', settle='usdt',
+      )
