@@ -1,0 +1,66 @@
+env_setup:
+  body: >-
+    Create a `.env` with the private half of your API key. See
+    [API keys setup](/typed/variational/api-keys) for how to create one.
+  code: |
+    # .env
+    VARIATIONAL_TESTNET_PRIVATE_KEY="your_testnet_private_key"
+
+install:
+  body: Install the client and `python-dotenv` to load the `.env` file.
+  code: pip install typed-variational python-dotenv
+
+first_call:
+  body: Load the environment, then make your first call.
+  code: |
+    from dotenv import load_dotenv
+    from typed_variational import Variational
+
+    load_dotenv()
+
+    async with Variational.new(environment='testnet') as client:
+      ticker = await client.ticker.get('BTC-PERP')
+      print(ticker.get('mark_price'))
+
+how_tos:
+  - title: Fetch market data
+    body: Instruments, prices, funding rates and quotes. Only `legacy.stats` works without a key.
+    code: |
+      stats = await client.legacy.stats()  # funding, open interest and quotes of every market
+      instruments = await client.instruments.list()  # every instrument
+      btc = await client.instruments.get('BTC-PERP')  # one, with its size step and minimum
+      tickers = await client.ticker.list()  # mark and index prices
+
+  - title: Fetch account data
+    body: Equity, margin, positions and trades.
+    code: |
+      account = await client.account.summary()  # equity and margin
+      positions = await client.account.positions()  # open positions
+      btc = await client.account.position('BTC-PERP')  # one market
+      fills = await client.fills.list(limit=50)  # latest trades
+
+  - title: Place & manage orders
+    body: Place, follow and cancel orders. The key needs the `trade` scope.
+    code: |
+      placed = await client.orders.place({
+        'type': 'limit',
+        'symbol': 'BTC-PERP',
+        'side': 'buy',
+        'size': '0.01',
+        'price': '40000',
+        'trigger_by': 'mark',
+        'max_slippage': '0.01',
+        'client_order_id': 'my-bot:0001',
+      })  # place an order
+      order = await client.orders.get(placed['placed'][0]['order_id'])  # has it filled?
+      waiting = await client.orders.list(symbol='BTC-PERP')  # orders still waiting
+      await client.orders.cancel({'client_order_id': 'my-bot:0001'})  # cancel it
+      await client.orders.cancel_batch({'all': True})  # cancel every order
+
+  - title: Paginate through results
+    body: Walk your trades or orders, newest first.
+    code: |
+      async for fills in client.fills.list_paged(limit=500):  # one page at a time
+        for fill in fills:
+          print(fill['created_at'], fill['symbol'], fill['size'])
+      orders = await client.orders.history_paged(limit=500)  # every page at once
