@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "typed-gtrade"
-version = "0.3.0"
+version = "0.3.1"
 authors = [
   {name="Marcel Claramunt", email="marcel@tribulnation.com"}
 ]
@@ -21,10 +21,10 @@ classifiers = [
   "Typing :: Typed",
 ]
 dependencies = [
-  "typed-core>=0.16.0", "lazy-loader", "eth-account>=0.13", "eth-utils>=2", "eth-abi>=5",
+  "typed-core>=0.16.0", "lazy-loader", "eth-account>=0.13.5", "eth-utils>=2.2.1", "eth-abi>=5",
   "msgpack>=1",
   "httpx>=0.26", "pydantic>=2.12", "typing-extensions>=4.7",
-  "websockets>=14",
+  "websockets>=14.2",
 ]
 requires-python = ">=3.10"
 readme = {file="README.md", content-type="text/markdown"}
