@@ -142,6 +142,10 @@ independently managed clients separate transports.
 
 `timeout` defaults to five seconds of network inactivity. Pass `None` to disable it,
 or an `httpx.Timeout` to configure connect, read, write, and pool timeouts separately.
+`indexer.data.get_funding_payments` and its parent-subaccount and paged versions wait at
+least 60 seconds for each reply, even if you set a shorter timeout; a longer one, or `None`,
+is kept. The indexer often needs 6 to 19 seconds, and sometimes 30 or more, for the first
+read of a long history.
 Direct `HttpClient.request(..., timeout=...)` calls can override the default per request.
 Requests are single-attempt; callers decide whether and when to retry.
 
