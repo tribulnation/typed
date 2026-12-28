@@ -1,0 +1,172 @@
+env_setup:
+  body: >-
+    Only signing needs a wallet: put its private key in a `.env`, as in
+    [Wallet Setup](/typed/gmx/wallet-setup). All data is public: use `GMX.new(public=True)`.
+  code: |
+    # .env
+    GMX_PRIVATE_KEY="0x..."
+
+install:
+  body: Install the client and `python-dotenv` to load the `.env` file.
+  code: pip install typed-gmx python-dotenv
+
+first_call:
+  body: >-
+    Load the environment, then make your first call. It needs no wallet; build the client with
+    `GMX.new()` instead to sign orders. Prices and USD amounts are integers with
+    [30 decimals](/typed/gmx/reference/numbers).
+  code: |
+    from dotenv import load_dotenv
+    from typed_gmx import GMX
+
+    load_dotenv()
+
+    async with GMX.new(public=True) as client:  # GMX.new() to sign orders
+      [eth] = await client.api.markets.tickers(symbols=['ETH/USD [WETH-USDC]'])
+      print(eth['markPrice'] / 10**30)
+
+how_tos:
+  - title: Fetch market data
+    body: >-
+      Markets, prices, the book, candles and rates. Public, no wallet needed. The book and volume
+      candles are [only on Arbitrum](/typed/gmx/reference/chains).
+    code: |
+      market = '0x70d95587d40A2caf56bd97485aB3Eec10Bee6336'  # ETH/USD [WETH-USDC]
+      markets = await client.api.markets.list()                                # every market
+      tickers = await client.api.markets.tickers(addresses=[market])           # price, open interest and rates
+      room = await client.api.markets.trading_capacity('ETH/USD [WETH-USDC]', direction='long')  # room for a new long
+      book = await client.api.markets.book(market, depth=10)                   # price impact by size
+      prices = await client.api.prices.ohlcv('ETH', timeframe='1h', limit=24)  # price candles
+      candles = await client.api.markets.candles(market, period='1h')          # candles with volume
+      rates = await client.api.rates('7d', address=market)                     # past funding and borrowing rates
+      oracle = await client.oracle.tickers()                                   # oracle prices, in the contract format
+
+  - title: Fetch account data
+    body: Positions, open orders, trades, balances and allowances of any address. Public, no wallet needed.
+    code: |
+      address = '0x...'
+      positions = await client.api.positions.list(address)                       # open positions
+      orders = await client.api.orders.list(address)                             # open orders
+      trades = await client.api.trades.list(address=address, limit=50)           # order events, newest first
+      balances = await client.api.wallet_balances(address)                       # wallet balances
+      allowances = await client.api.allowances(address, spender='router')        # what GMX may spend
+      pnl = await client.indexer.resolvers.account_pnl_summary_stats(account=address)  # results by period
+
+  - title: Query history
+    body: >-
+      Tables of on-chain events, filtered by column. Some want
+      [addresses in lowercase](/typed/gmx/how-to/query-history#addresses-in-filters).
+    code: |
+      address = '0x...'
+      fills = await client.indexer.position_change({'account': {'_eq': address}}, limit=100)  # executed increases and decreases
+      claims = await client.indexer.claim_action({'account': {'_eq': address}})               # claims
+      status = await client.indexer.resolvers.squid_status()                                  # last block indexed
+
+  - title: Place an order
+    body: >-
+      `prepare` is GMX's quote and `sign` signs exactly what it is given: check the price limit and
+      the fees yourself, or better, [set your own](/typed/gmx/how-to/place-orders). Needs a wallet with
+      a token approval. A failed `submit` can still execute: read
+      [what to do](/typed/gmx/how-to/place-orders#when-the-outcome-is-unknown) first.
+    code: |
+      from typed_gmx.schemas import CreateOrderParams
+
+      async def place(
+        client: GMX, order: CreateOrderParams, *, fee_token: str, fee_amount: int, fee_path: list[str], oracle_tokens: list[str]
+      ):
+        signed = client.sign(
+          {'createOrderParamsList': [order]},                     # your order, with your own price limit
+          fee={'feeToken': fee_token, 'feeAmount': fee_amount, 'feeSwapPath': fee_path},  # from the quote, once checked
+          oracle_tokens=oracle_tokens, delayed=False,
+        )
+        return await client.api.orders.txns.submit(signed)        # save `signed` before, then poll `status`
+
+  - title: Edit or cancel an order
+    body: >-
+      On most chains a change is only [requested](/typed/gmx/how-to/edit-and-cancel-orders): until it takes effect, the
+      order can still execute. Take the request id and the fee, once checked, from the quote of `prepare_cancel` or `prepare_edit`.
+    code: |
+      from typed_gmx.core.message import RelayFee
+
+      async def cancel(client: GMX, order_key: str, *, request_id: str, fee: RelayFee, oracle_tokens: list[str]):
+        signed = client.sign(
+          {'cancelOrderKeys': [order_key]},                       # edits go in `updateOrderParamsList`
+          fee=fee, oracle_tokens=oracle_tokens, delayed=True, request_id=request_id,
+        )
+        return await client.api.orders.txns.submit(signed)        # then poll `status`: `orderChange` says how it ended
+
+  - title: Trade with a subaccount
+    body: >-
+      Let another wallet manage the account's orders. The approval goes along with
+      [its first order](/typed/gmx/how-to/trade-with-a-subaccount), once.
+    code: |
+      from datetime import datetime, timedelta, timezone
+
+      async def approve(main: GMX, subaccount: str):              # `main` has the account's own key
+        status = await main.api.subaccounts.status(account=main.address, subaccount_address=subaccount)
+        return main.sign_approval(                                # pass it to `sign` in `delegation`
+          subaccount, should_add=not status['active'],
+          expires_at=datetime.now(timezone.utc) + timedelta(days=7),
+          max_allowed_count=status['currentActionsCount'] + 100,
+          nonce=status['approvalNonce'], revocation_counter=status['revocationCounter'],
+        )
+
+  - title: Trade through the contracts
+    body: >-
+      Contract calls return an unsigned transaction: `client.transactions` signs it and sends it through your
+      own node, so it works while GMX's API is down. Needs a wallet and `rpc_url`. See
+      [Use the Contracts](/typed/gmx/how-to/use-the-contracts).
+    code: |
+      market = '0x70d95587d40A2caf56bd97485aB3Eec10Bee6336'  # ETH/USD [WETH-USDC]
+      usdc = '0xaf88d065e77c8cC2239327C5EDb3A432268e5831'
+      claim = await client.contracts.exchange_router.claim_funding_fees(           # claim funding
+        markets=[market], tokens=[usdc], receiver='0x...'
+      )
+
+      async def cancel_order(client: GMX, order_key: str):        # client: GMX.new(rpc_url='...')
+        cancel = await client.contracts.order_change_router.cancel_order(order_key)
+        signed = await client.transactions.sign(cancel)            # save it: after an error, send the same one again
+        return await client.transactions.send_signed(signed)       # its hash, for `client.transactions.receipt`
+
+  - title: Provide liquidity
+    body: >-
+      Pool yields and earnings are public. A deposit is a contract call that you send: see
+      [Provide Liquidity](/typed/gmx/how-to/provide-liquidity#deposit).
+    code: |
+      market = '0x70d95587d40A2caf56bd97485aB3Eec10Bee6336'  # ETH/USD [WETH-USDC]
+      yields = await client.api.apy('30d')                               # yields per year, by pool and vault
+      pool = await client.api.yields.gm_pools('30d', pools=[market])     # a pool's yield and its traders' profit
+      vaults = await client.oracle.glvs.list()                           # GLV vaults
+      earned = await client.api.yields.gm_user_earnings('0x...')         # an address's fees by pool
+
+  - title: Deposit & withdraw
+    body: >-
+      Move funds between a GMX Account and other chains. GMX prepares both transfers and nothing checks them for you:
+      read [Deposit & Withdraw](/typed/gmx/how-to/deposit-and-withdraw) first.
+    code: |
+      deposit = await client.api.gmx_account.prepare_deposit(
+        {'srcChainId': 8453, 'account': '0x...', 'tokenSymbol': 'USDC', 'amount': 5 * 10**6}
+      )                                                                  # a transaction to send on Base
+
+      async def follow(request_id: str):
+        return await client.api.gmx_account.withdraw_status(request_id)  # where a withdrawal is
+
+  - title: Paginate through results
+    body: >-
+      Walk trades and candles automatically. The indexer is
+      [paged by hand](/typed/gmx/how-to/paginate-through-results#the-indexer-by-hand).
+    code: |
+      from datetime import datetime, timezone
+      now = datetime.now(timezone.utc)
+      async for trades in client.api.trades.list_paged(address='0x...', until=now, limit=300):
+        print(len(trades))  # one page at a time
+
+  - title: Listen to live streams
+    body: >-
+      Prices, books, fills and candles on Arbitrum. GMX closes connections after 12 to 18 minutes:
+      [subscribe again](/typed/gmx/how-to/listen-to-live-streams#reconnect) on `NetworkError`.
+    code: |
+      market = '0x70d95587d40A2caf56bd97485aB3Eec10Bee6336'  # ETH/USD [WETH-USDC]
+      async with client.streams.trades(market) as frames:
+        async for frame in frames:
+          print(frame['type'], len(frame['data']['trades']))
