@@ -17,9 +17,9 @@ class Request(TypedDict):
 class SpotMergeDepth(TypedDict):
   """A price-merged order-book snapshot."""
 
-  asks: list[tuple[float, float]]
+  asks: list[tuple[Decimal, Decimal]]
   """Ask (sell) levels, ascending by price."""
-  bids: list[tuple[float, float]]
+  bids: list[tuple[Decimal, Decimal]]
   """Bid (buy) levels, descending by price."""
   ts: TimestampMillis
   """Snapshot timestamp, Unix millisecond timestamp, as a string."""
