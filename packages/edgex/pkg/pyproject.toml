@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "typed-edgex"
-version = "0.1.0"
+version = "0.1.1"
 authors = [
   {name="Marcel Claramunt", email="marcel@tribulnation.com"}
 ]
@@ -21,7 +21,7 @@ classifiers = [
   "Typing :: Typed",
 ]
 dependencies = [
-  "typed-core>=0.16.0", "pydantic>=2.12", "lazy-loader", "eth-account>=0.13",
+  "typed-core>=0.16.0", "pydantic>=2.12", "lazy-loader", "eth-account>=0.13.5",
 ]
 requires-python = ">=3.10"
 readme = {file="README.md", content-type="text/markdown"}
