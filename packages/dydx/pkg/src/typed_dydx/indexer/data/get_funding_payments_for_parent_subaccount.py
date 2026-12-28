@@ -57,7 +57,7 @@ class GetFundingPaymentsForParentSubaccount(IndexerMixin):
       request,
       method='GET',
       path='/v4/fundingPayments/parentSubaccount',
-      meta={},
+      meta={'read_timeout': 60},
       validate=validate,
       request_type=Request,
       response_type=FundingPaymentsForParentSubaccountResponse,

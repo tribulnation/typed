@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from typing_extensions import Any, NotRequired, Self, TypedDict, TypeVar, cast
 from types import UnionType
 
+import httpx
 from typed_core import ApiError
 from typed_core.exceptions import BadRequest, RateLimited
 from typed_core.http import HttpClient
@@ -27,14 +28,18 @@ INDEXER_TESTNET_HTTP_URL = 'https://indexer.v4testnet.dydx.exchange'
 
 class Meta(TypedDict):
   """`data`'s own `meta` shape (`codegen/config.toml` `[cores.data].meta`): the dotted wire key
-  wrapping the value this call returns, when the indexer wraps one. Hand-written to match
-  that declared JSON Schema -- never code-generated (design §2/§6, S27's own precedent)."""
+  wrapping the value this call returns, when the indexer wraps one, and the time its reply can
+  need, when that is long. Hand-written to match that declared JSON Schema -- never
+  code-generated (design §2/§6, S27's own precedent)."""
 
   payload: NotRequired[str]
   """Dotted wire key to extract from the raw JSON body before validating it against the
   generated response type (`docs/spec/authoring.md` rule 6) -- e.g. `'positions'` for
   `get_asset_positions`. Absent when the response schema already describes the whole
   body."""
+  read_timeout: NotRequired[float]
+  """Least time to wait for the reply, in seconds, where the indexer is known to take
+  longer than the transport's default."""
 
 
 @dataclass(kw_only=True, frozen=True)
@@ -101,8 +106,8 @@ class IndexerMixin:
         parameterless operation).
       method: Wire HTTP verb -- every real Indexer HTTP endpoint is `GET`.
       path: Wire path template, e.g. `/v4/candles/perpetualMarkets/{market}`.
-      meta: This call's own quirks -- the wire envelope key to extract, if any
-        (`Meta`'s own docstring).
+      meta: This call's own quirks -- the wire envelope key to extract and the time its
+        reply can need, if any (`Meta`'s own docstring).
       validate: Per-call override of response validation.
       request_type: The generated request type, used to serialize `request`.
       response_type: The generated response type, used to validate the extracted value.
@@ -121,7 +126,14 @@ class IndexerMixin:
       else:
         query[key] = value
     url = path_join(self.client.url, resolved_path)
-    response = await self.client.http.request(method, url, params=query or None)
+    timeout = httpx.USE_CLIENT_DEFAULT
+    if 'read_timeout' in meta:
+      timeout = httpx.Timeout(self.client.http.timeout)
+      if timeout.read is not None:
+        timeout.read = max(timeout.read, meta['read_timeout'])
+    response = await self.client.http.request(
+      method, url, params=query or None, timeout=timeout
+    )
     if response.status_code == 429:
       raise RateLimited(response.status_code, response.json())
     if 400 <= response.status_code < 500:
