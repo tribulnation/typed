@@ -1,0 +1,104 @@
+env_setup:
+  body: >-
+    Market data and any trader's account need no credentials. To trade, create a `.env` with your
+    wallet's key and a Solana node: see [Wallet & Node Setup](/typed/phoenix/authenticated-setup).
+  code: |
+    # .env
+    PHOENIX_PRIVATE_KEY="your_base58_keypair"
+    PHOENIX_RPC_URL="https://your-node.example"
+
+install:
+  body: Install the client and `python-dotenv` to load the `.env` file.
+  code: pip install typed-phoenix python-dotenv
+
+first_call:
+  body: >-
+    Load the environment, then make your first call. This one is public; build the client with
+    `Phoenix.new()` to use your key.
+  code: |
+    from dotenv import load_dotenv
+    from typed_phoenix import Phoenix
+
+    load_dotenv()
+
+    async with Phoenix.new(public=True) as client:  # Phoenix.new() to trade
+      sol = await client.exchange.market_latest_stats('SOL')
+      print(sol['mark_price'], sol['annualized_funding_rate'])
+
+how_tos:
+  - title: Fetch market data
+    body: Markets, prices, order books, candles, fills and funding. Public.
+    code: |
+      markets = await client.exchange.markets()                               # every market
+      stats = await client.exchange.latest_stats()                            # prices, volume, funding
+      book = await client.exchange.orderbook('SOL')                           # order book
+      candles = await client.exchange.candles('SOL', timeframe='1h')          # candles
+      fills = await client.exchange.fills(symbol='SOL', limit=50)             # recent fills
+      funding = await client.exchange.funding_rate_history('SOL', limit=24)   # past funding rates
+
+  - title: Fetch account data
+    body: Any wallet's balances, positions, orders and history. Public.
+    code: |
+      wallet = '...'  # any wallet's address
+      state = await client.trader.state(wallet)                                             # balances, positions, open orders
+      fills = await client.trader.trades_v2(user_pubkey=wallet, trader_pda_index=0)         # fills
+      orders = await client.trader.orders_v2(user_pubkey=wallet, limit=50)                  # past orders
+      closed = await client.trader.positions.list(user_pubkey=wallet, trader_pda_index=0)   # positions, open and closed
+      funding = await client.trader.funding_history(authority=wallet)                       # funding paid and received
+      pnl = await client.trader.pnl(wallet, resolution='1d')                                # profit over time
+
+  - title: Listen to live streams
+    body: Order books, fills, candles and any trader's account, over the WebSocket.
+    code: |
+      async with client.streams.l2_book('SOL') as books:                        # order book
+        async for book in books:
+          print(book['bids'][0], book['asks'][0])
+          break
+      async with client.streams.trader_state('...', trader_pda_index=0) as messages:  # any wallet's account
+        async for message in messages:
+          print(message['messageType'])
+          break
+
+  - title: Paginate through results
+    body: Walk a long history one page at a time.
+    code: |
+      async for fills in client.exchange.fills_paged(symbol='SOL', limit=100):
+        for fill in fills:
+          print(fill['timestamp'], fill['price'])
+        break  # one page is enough here
+
+  - title: Place & manage orders
+    body: >-
+      An order is a Solana transaction with real funds, since there is no testnet. Save what you sign before
+      you send it, and [never sign again](/typed/phoenix/how-to/sign-and-send-transactions#when-the-outcome-is-unknown)
+      while the outcome is unknown. Needs a key, a node and an [account](/typed/phoenix/how-to/open-an-account).
+    code: |
+      from decimal import Decimal
+      async with Phoenix.new() as client:
+        exchange = await client.exchange.get()
+        orders = client.contract.orders
+        limit = orders.place_limit(exchange, 'SOL', side='bid', price=Decimal('55.00'), size=Decimal('0.1'))  # limit order
+        market = orders.place_market(exchange, 'SOL', side='bid', price=Decimal('62.00'), size=Decimal('0.1'))  # market order, at this price or better
+        cancel = orders.cancel_all(exchange, 'SOL')               # cancel every order in the market
+        signed = await client.transactions.sign(limit)            # sign one, and save it
+        await client.transactions.send_signed(signed)             # send it
+        receipt = await client.transactions.receipt(signed)       # how it ended, or None until it lands
+
+  - title: Manage collateral
+    body: Deposit, withdraw and transfer. Each is an instruction to sign and send like an order.
+    code: |
+      from decimal import Decimal
+      async with Phoenix.new() as client:
+        exchange = await client.exchange.get()
+        collateral = client.contract.collateral
+        deposit = collateral.deposit(exchange, Decimal(20))                                 # USDC from the wallet
+        withdraw = collateral.withdraw(exchange, Decimal(5))                                # USDC to the wallet
+        transfer = collateral.transfer(exchange, Decimal(5), source=0, destination=1)       # to an isolated account
+
+  - title: Download the archive
+    body: Files of past trades, candles, funding and order books, as Parquet. Public.
+    code: |
+      from datetime import date
+      markets = await client.history.markets()                       # asset ids of every market
+      trades = await client.history.trades(date(2026, 12, 15))       # every fill of a day
+      candles = await client.history.candles_1m(date(2026, 12, 15))  # one-minute candles
