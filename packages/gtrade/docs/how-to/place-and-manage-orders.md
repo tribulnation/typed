@@ -8,7 +8,7 @@ write simulates the request and returns the order with an **unsigned EVM transac
 `client.transactions` signs it with the agent key and sends it through your node
 (`rpc_url`); the agent pays the gas.
 
-To trade without this API in between, see [Trade Through the Contract](trade-through-the-contract.md).
+Without this API: [Trade Through the Contract](trade-through-the-contract.md).
 
 ## First Trade Checklist
 
@@ -33,7 +33,7 @@ async with GTrade.new(public=True) as client:
   print(chain['diamond'], usdc['address'], usdc['decimals'])  # spender, token, token decimals
 ```
 
-`client.trading.account.get(trader)` shows each collateral's current `allowance`.
+`client.trading.account.get(trader)` shows each collateral's `allowance`.
 
 ## Choose a Node
 
@@ -117,7 +117,7 @@ async with GTrade.new() as client:
 
 `price` is required for `limit` and `stop`: a `limit` long triggers when the price falls to
 it, a `stop` long when it rises to it (the reverse for shorts). Sign, send and submit it as
-above; the order rests on-chain as `open` once mined.
+above; it rests on-chain as `open` once mined.
 
 ## Track an Order
 
@@ -156,8 +156,8 @@ async with GTrade.new() as client:
 ```
 
 Both return a transaction to sign and send, with no `submit`. `update` changes a resting
-order's price, stop loss, take profit or slippage; to change its size, cancel it and create
-a new one. `cancel` cancels a resting order, or withdraws a prepared order never sent
+order's price, stop loss, take profit or slippage; for another size, cancel
+and recreate it. `cancel` cancels a resting order, or withdraws a prepared one never sent
 (`transaction` is `None`); it cannot recall a sent transaction.
 
 ### Reclaim a Timed-Out Market Order
