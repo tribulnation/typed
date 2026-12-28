@@ -1,0 +1,98 @@
+env_setup:
+  body: >-
+    Create a `.env` with your API secret. See [API keys setup](/typed/backpack/api-keys). Market
+    data needs none.
+  code: |
+    # .env
+    BACKPACK_API_SECRET="your_api_secret"
+
+install:
+  body: Install the client and `python-dotenv` to load the `.env` file.
+  code: pip install typed-backpack python-dotenv
+
+first_call:
+  body: Load the environment, then make your first call.
+  code: |
+    from dotenv import load_dotenv
+    from typed_backpack import Backpack
+
+    load_dotenv()
+
+    async with Backpack.new() as client:
+      balances = await client.capital.balances()
+      print(balances)
+
+how_tos:
+  - title: Fetch market data
+    body: >-
+      Markets, order books, candles, trades and funding. No credentials needed. See
+      [Fetch market data](/typed/backpack/how-to/fetch-market-data).
+    code: |
+      from datetime import datetime, timedelta, timezone
+      markets = await client.markets.list()  # tick sizes and lot sizes
+      book = await client.markets.depth('SOL_USDC_PERP')  # order book
+      trades = await client.trades.recent('SOL_USDC_PERP')  # latest trades
+      start = datetime.now(timezone.utc) - timedelta(days=1)
+      candles = await client.markets.klines('SOL_USDC_PERP', interval='1h', start_time=start)  # candles
+      rates = await client.futures.funding_interval_rates('SOL_USDC_PERP')  # past funding rates
+
+  - title: Listen to live streams
+    body: >-
+      Market and account streams over one connection. See
+      [Listen to live streams](/typed/backpack/how-to/listen-to-live-streams).
+    code: |
+      # best bid and ask of one market
+      async with client.streams.public.book_ticker('SOL_USDC_PERP') as quotes:
+        async for quote in quotes:
+          print(quote['b'], quote['a'])
+      # changes to your orders
+      async with client.streams.private.order_update() as updates:
+        async for update in updates:
+          print(update['e'], update['s'], update['X'])
+
+  - title: Place & manage orders
+    body: >-
+      Limit, market and trigger orders. Needs an API key and uses real funds: Backpack has no
+      testnet, so start small. See
+      [Place & manage orders](/typed/backpack/how-to/place-and-manage-orders).
+    code: |
+      from decimal import Decimal
+      order = await client.order.execute({
+        'orderType': 'Limit', 'side': 'Bid', 'symbol': 'SOL_USDC_PERP',
+        'price': Decimal('50'), 'quantity': Decimal('0.1'), 'postOnly': True,
+      })  # place a post-only limit order
+      open_orders = await client.order.open_orders()  # list open orders
+      await client.order.cancel({'orderId': order['id'], 'symbol': 'SOL_USDC_PERP'})  # cancel it
+      await client.order.cancel_open_orders('SOL_USDC_PERP')  # cancel all of one market
+
+  - title: Fetch account data
+    body: >-
+      Balances, positions, fills and funding. Needs an API key. See
+      [Fetch account data](/typed/backpack/how-to/fetch-account-data).
+    code: |
+      balances = await client.capital.balances()  # balance of each asset
+      positions = await client.position.list()  # open futures positions
+      fills = await client.order.fills(symbol='SOL_USDC_PERP')  # one page of fills
+      funding = await client.position.funding_payments('SOL_USDC_PERP')  # one page of funding
+
+  - title: Paginate through results
+    body: >-
+      Paged calls have a `_paged` variant that reads every page. See
+      [Paginate through results](/typed/backpack/how-to/paginate-through-results).
+    code: |
+      fills = await client.order.fills_paged(limit=1000)  # every page, as one list
+      async for page in client.futures.funding_interval_rates_paged('SOL_USDC_PERP'):
+        print(len(page))  # one page at a time
+
+  - title: Deposit, withdraw & lend
+    body: >-
+      Deposit addresses, withdrawals and lending. Needs an API key and uses real funds. See
+      [Deposit, withdraw & lend](/typed/backpack/how-to/deposit-withdraw-and-lend).
+    code: |
+      from decimal import Decimal
+      address = await client.capital.deposit_address('Solana')  # where to deposit
+      deposits = await client.capital.deposits()  # your deposits
+      await client.borrow_lend.execute('USDC', side='Lend', quantity=Decimal('10'))  # lend
+      withdrawal = await client.capital.request_withdrawal(
+        address='YOUR_ADDRESS', blockchain='Solana', symbol='USDC', quantity=Decimal('10')
+      )  # withdraw
