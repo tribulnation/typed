@@ -9,9 +9,9 @@ from typed_bitget.schemas import MixProductType
 class MixOrderbook(TypedDict):
   """Merged order book snapshot."""
 
-  asks: list[tuple[float, float]]
+  asks: list[tuple[Decimal, Decimal]]
   """Ask levels, ascending by price."""
-  bids: list[tuple[float, float]]
+  bids: list[tuple[Decimal, Decimal]]
   """Bid levels, descending by price."""
   ts: TimestampMillis
   """Snapshot time."""

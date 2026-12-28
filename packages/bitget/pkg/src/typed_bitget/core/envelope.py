@@ -4,10 +4,19 @@ Identical across Classic v2 and UTA v3, confirmed live against both. See `spec/c
 Envelope and Errors sections for the source of every code below.
 """
 
+from decimal import Decimal
+import json
+
 from typing_extensions import Any, Literal, NotRequired
 import httpx
 
-from typed_core.exceptions import ApiError, AuthError, BadRequest, RateLimited
+from typed_core.exceptions import (
+  ApiError,
+  AuthError,
+  BadRequest,
+  RateLimited,
+  ValidationError,
+)
 from typed_core.validation import TypedDict, validator
 
 from .exc import AccountModeMismatch
@@ -90,6 +99,11 @@ def raise_code(code: str, msg: str, payload: Any):
   raise ApiError(code, msg, payload)
 
 
+def decode(data: bytes) -> Any:
+  """Decode JSON, keeping every digit of its decimal numbers."""
+  return json.loads(data, parse_float=Decimal)
+
+
 def raise_http_status(response: httpx.Response):
   """Raise the `typed_core` exception matching a non-2xx HTTP status.
 
@@ -109,7 +123,7 @@ def raise_http_status(response: httpx.Response):
     ApiError: Any other unsuccessful status, or an embedded code classified as such.
   """
   try:
-    payload: Any = response.json()
+    payload: Any = decode(response.content)
   except ValueError:
     payload = response.text
   if isinstance(payload, dict) and isinstance(payload.get('code'), str):
@@ -136,7 +150,11 @@ def unwrap(response: httpx.Response) -> Any:
   """
   if not response.is_success:
     raise_http_status(response)
-  envelope = validate_envelope(response.text)
+  try:
+    body = decode(response.content)
+  except ValueError as e:
+    raise ValidationError('Bitget sent something that is not JSON') from e
+  envelope = validate_envelope.python(body)
   if envelope['code'] != '00000':
     raise_code(envelope['code'], envelope.get('msg', ''), envelope)
   return envelope.get('data')
