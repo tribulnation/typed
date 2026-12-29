@@ -1,0 +1,25 @@
+# Complete by itself, because this crate is built in two repositories. `typed-core` is not on
+# crates.io: whoever builds this says where it is with `[patch.crates-io]`.
+[package]
+name = "typed-bitget"
+version = "0.1.0"
+description = "Bitget's API with exact types, for Rust (experimental)"
+readme = "README.md"
+license = "MIT"
+repository = "https://github.com/tribulnation/typed"
+edition = "2021"
+publish = false
+
+[dependencies]
+typed-core = "0.1"
+base64 = "0.22"
+hmac = "0.12"
+reqwest = { version = "0.12", default-features = false }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["raw_value"] }
+sha2 = "0.10"
+
+[dev-dependencies]
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+tokio = { version = "1", features = ["rt", "macros", "net", "io-util", "time"] }
+tokio-tungstenite = "0.26"
