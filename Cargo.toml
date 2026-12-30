@@ -16,3 +16,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }
 tokio = { version = "1", features = ["rt", "macros", "net", "sync", "time"] }
 tokio-tungstenite = { version = "0.26", features = ["rustls-tls-webpki-roots"] }
+
+# `typed-core` is not on crates.io: every crate here uses the one in this repository.
+[patch.crates-io]
+typed-core = { path = "packages/core/rust" }
