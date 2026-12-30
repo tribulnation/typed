@@ -13,14 +13,14 @@ install:
   code: pip install typed-bybit python-dotenv
 
 first_call:
-  body: Load the environment, then make your first call.
+  body: Load the environment, then make your first call. This call is public, so it needs no keys.
   code: |
     from dotenv import load_dotenv
     from typed_bybit import Bybit
 
     load_dotenv()
 
-    async with Bybit.new() as client:  # reads BYBIT_API_KEY / BYBIT_API_SECRET
+    async with Bybit.new(public=True) as client:
       ticker = await client.market.tickers(category='spot', symbol='BTCUSDT')
       print(ticker['list'][0]['lastPrice'])
 
@@ -36,47 +36,52 @@ how_tos:
   - title: Listen to streams
     body: Public order book, ticker, and trade channels, plus the authenticated wallet feed.
     code: |
-      async with client.spot.orderbook(50, symbol='BTCUSDT') as book:
-        async for update in book:
-          print(update['s'], update['u'])   # order book delta
-          break
+      async with Bybit.new() as client:  # reads BYBIT_API_KEY / BYBIT_API_SECRET
+        async with client.spot.orderbook(50, symbol='BTCUSDT') as book:
+          async for update in book:
+            print(update['s'], update['u'])   # order book delta
+            break
 
-      async with client.private.wallet() as updates:
-        async for update in updates:
-          print(update)                     # wallet balance change
-          break
+        async with client.private.wallet() as updates:
+          async for update in updates:
+            print(update)                     # wallet balance change
+            break
 
   - title: Place & manage orders
     body: Submit, amend, cancel, and list orders. Needs credentials.
     code: |
-      order = await client.trade.create_order({                     # place an order
-        'category': 'spot', 'symbol': 'BTCUSDT',
-        'side': 'Buy', 'orderType': 'Limit', 'qty': '0.001', 'price': '20000',
-      })
-      open = await client.trade.open_orders(category='spot')        # list open orders
-      await client.trade.cancel_order(                              # cancel it
-        'spot', symbol='BTCUSDT', order_id=order['orderId'],
-      )
+      async with Bybit.new() as client:  # reads BYBIT_API_KEY / BYBIT_API_SECRET
+        order = await client.trade.create_order({                     # place an order
+          'category': 'spot', 'symbol': 'BTCUSDT',
+          'side': 'Buy', 'orderType': 'Limit', 'qty': '0.001', 'price': '20000',
+        })
+        open = await client.trade.open_orders(category='spot')        # list open orders
+        await client.trade.cancel_order(                              # cancel it
+          'spot', symbol='BTCUSDT', order_id=order['orderId'],
+        )
 
   - title: Fetch account data
     body: Wallet balance, positions, and trade history. Needs credentials.
     code: |
-      balance = await client.account.wallet_balance(account_type='UNIFIED')  # wallet balance
-      positions = await client.position.list(category='linear', settle_coin='USDT')  # positions
-      fills = await client.trade.trade_history(category='spot', limit=10)    # trade history
+      async with Bybit.new() as client:  # reads BYBIT_API_KEY / BYBIT_API_SECRET
+        balance = await client.account.wallet_balance(account_type='UNIFIED')  # wallet balance
+        positions = await client.position.list(category='linear', settle_coin='USDT')  # positions
+        fills = await client.trade.trade_history(category='spot', limit=10)    # trade history
 
   - title: Manage deposits & withdrawals
     body: Deposit addresses, deposit/withdrawal records, and submitting a withdrawal. Needs credentials.
     code: |
-      address = await client.asset.deposit.master_address(coin='USDT')  # deposit address
-      deposits = await client.asset.deposit.record(coin='USDT', limit=10)  # deposit history
-      withdrawals = await client.asset.withdraw.record(coin='USDT', limit=10)  # withdrawal history
+      async with Bybit.new() as client:  # reads BYBIT_API_KEY / BYBIT_API_SECRET
+        address = await client.asset.deposit.master_address(coin='USDT')  # deposit address
+        deposits = await client.asset.deposit.record(coin='USDT', limit=10)  # deposit history
+        withdrawals = await client.asset.withdraw.record(coin='USDT', limit=10)  # withdrawal history
 
   - title: Query & manage earn instruments
     body: List fixed-term saving products, your positions, subscribe, and redeem. Needs credentials except for listing products.
     code: |
-      products = await client.finance.fixed_saving.product(coin='USDT')     # available products
-      positions = await client.finance.fixed_saving.position(category='FundPool')  # your positions
+      async with Bybit.new() as client:  # reads BYBIT_API_KEY / BYBIT_API_SECRET
+        products = await client.finance.fixed_saving.product(coin='USDT')     # available products
+        positions = await client.finance.fixed_saving.position(category='FundPool')  # your positions
 
   - title: Paginate through results
     body: Cursor-paginated and time-range endpoints each carry a generated `_paged` method. Iterate it one page of rows at a time, or `await` it for every row flattened.

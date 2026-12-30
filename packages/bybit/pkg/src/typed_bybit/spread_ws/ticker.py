@@ -2,6 +2,7 @@
 from decimal import Decimal
 from typed_core.util import StreamManager
 from typing_extensions import Any, Literal, NotRequired, TypedDict
+from typed_bybit.core import TimestampMillis
 from typed_bybit.core.ws import StreamsEndpoint
 
 
@@ -10,6 +11,8 @@ class SpreadTickerUpdate(TypedDict):
 
   type: NotRequired[Literal['snapshot', 'delta']]
   """Whether this push is a full `snapshot` or a `delta` against the previous one. Read off the frame by the core, not part of the wire `data` object."""
+  ts: NotRequired[TimestampMillis]
+  """When Bybit generated this push. Read off the frame by the core, not part of the wire `data` object."""
   symbol: str
   """Spread combination symbol name."""
   bidPrice: Literal[''] | Decimal
