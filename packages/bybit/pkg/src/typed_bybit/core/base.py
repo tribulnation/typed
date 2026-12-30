@@ -15,8 +15,8 @@ import asyncio
 
 from typed_core.http import HttpClient
 
-from .auth import Credentials, resolve_credentials
-from .http import BYBIT_API_URL, HttpTransport, Region, resolve_rest_base_url
+from .auth import resolve_credentials
+from .http import HttpTransport, Region, resolve_rest_base_url
 from .ws import BybitStreamsClient, BybitTradeClient, resolve_ws_urls
 
 

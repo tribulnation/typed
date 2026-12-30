@@ -22,7 +22,7 @@
   <a href="https://tribulnation.com/typed/bybit">
     <img src="https://img.shields.io/badge/docs-live-black" alt="Docs">
   </a>
-  <a href="LICENSE">
+  <a href="https://github.com/tribulnation/typed/blob/main/packages/bybit/LICENSE">
     <img src="https://img.shields.io/pypi/l/typed-bybit.svg" alt="License">
   </a>
 </p>
@@ -35,11 +35,16 @@
 ---
 
 ```python
+import asyncio
+
 from typed_bybit import Bybit
 
-async with Bybit.new(public=True) as client:
-  ticker = await client.market.tickers(category='spot', symbol='BTCUSDT')
-  print(ticker['list'][0]['lastPrice'])
+async def main():
+  async with Bybit.new(public=True) as client:
+    ticker = await client.market.tickers(category='spot', symbol='BTCUSDT')
+    print(ticker['list'][0]['lastPrice'])
+
+asyncio.run(main())
 ```
 
 ## Why Typed Bybit?
@@ -84,4 +89,4 @@ Typed Bybit follows the principles outlined in [this blog post](https://tribulna
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT — see [LICENSE](https://github.com/tribulnation/typed/blob/main/packages/bybit/LICENSE).

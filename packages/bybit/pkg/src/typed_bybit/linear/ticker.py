@@ -12,6 +12,8 @@ class LinearTicker(TypedDict):
 
   type: NotRequired[Literal['snapshot', 'delta']]
   """Whether this push is a full `snapshot` or a `delta` against the previous one. Read off the frame by the core, not part of the wire `data` object."""
+  ts: NotRequired[TimestampMillis]
+  """When Bybit generated this push. Read off the frame by the core, not part of the wire `data` object."""
   symbol: str
   """Symbol name."""
   tickDirection: NotRequired[TickDirection]

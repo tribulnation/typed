@@ -134,6 +134,11 @@ class Frame(TypedDict):
   """`snapshot`/`delta` on a push (every public-category, spread and private push carries
   it, except `order_price_limit`); `COMMAND_RESP` on `option`'s subscribe ack. `parse_msg`
   forwards a push's value onto its `data` object, see there."""
+  ts: NotRequired[int]
+  """When Bybit generated the push, in epoch milliseconds; forwarded like `type`."""
+  cts: NotRequired[int]
+  """On an order book push, its matching-engine time, in epoch milliseconds; forwarded like
+  `type`."""
   data: NotRequired[Any]
   op: NotRequired[str]
   ret_msg: NotRequired[str]
@@ -277,14 +282,13 @@ class BybitStreamsClient(Streams[Any, Any, Reply, Reply]):
     """Route a push by `topic`; anything else (subscribe/unsubscribe/auth acks, pongs)
     is a command reply.
 
-    A push's payload is its `data` object, but Bybit states whether that payload is a
-    full `snapshot` or a `delta` one level up, beside `topic`/`ts`, so unwrapping `data`
-    alone dropped the one field an order-book or ticker consumer needs to tell a
-    re-snapshot from an update. When `data` is a dict and the frame carries `type`, the
-    frame's value is forwarded as `type` on the notification. A `type` key `data` already
-    has wins (none does today, but a venue field must never be clobbered by a
-    transport-added one), and a list-shaped `data` (kline, trade, insurance pool) is
-    handed over untouched, since there is no object to put the field on.
+    A push's payload is its `data` object, but Bybit states one level up whether that
+    payload is a full `snapshot` or a `delta` (`type`), when it was generated (`ts`) and,
+    on order books, its matching time (`cts`). When `data` is a dict, those the frame
+    carries are forwarded onto the notification. A key `data` already has wins (none does
+    today, but a venue field must never be clobbered by a transport-added one), and a
+    list-shaped `data` (kline, trade, insurance pool) is handed over untouched, since
+    there is no object to put the fields on.
     """
     frame = validate_frame(msg)
     if 'topic' not in frame:
@@ -292,8 +296,9 @@ class BybitStreamsClient(Streams[Any, Any, Reply, Reply]):
         self.replies.put_nowait(validate_reply(frame))
       return None
     data = frame.get('data', frame)
-    if isinstance(data, dict) and 'type' in frame and 'type' not in data:
-      data = {**data, 'type': frame['type']}
+    if isinstance(data, dict):
+      stated = {k: v for k in ('type', 'ts', 'cts') if (v := frame.get(k)) is not None}
+      data = stated | data
     return Subscription(channel=frame['topic'], notification=data)
 
 
@@ -334,8 +339,8 @@ class StreamsEndpoint:
     there is no separate subscribe-frame payload left to send alongside it.
 
     Bybit's transport already unwraps every push's envelope before a caller sees it
-    (`BybitStreamsClient.parse_msg` forwards `data`, plus the frame's `snapshot`/`delta`
-    `type` when `data` is an object), so `response_type` validates the pushed payload
+    (`BybitStreamsClient.parse_msg` forwards `data`, plus the frame's `type`, `ts` and
+    `cts` when `data` is an object), so `response_type` validates the pushed payload
     directly.
 
     Args:
