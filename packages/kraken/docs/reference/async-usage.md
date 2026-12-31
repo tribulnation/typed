@@ -103,14 +103,15 @@ async with Kraken.new() as client:
   five product groups exposed as `cached_property`s: `account`, `earn`, `funding`,
   `market_data`, `trading`. Public methods (like `market_data.ticker`) work with no
   credentials; private ones sign each request.
-- `streams` -- WebSocket v2 channel subscriptions, over two separate connections.
+- `streams` -- WebSocket v2 channel subscriptions, over two clients. Each opens one
+  connection, and one more for each different set of options (`depth`, `interval`, ...).
   `market_client` connects to the public `wss://ws.kraken.com/v2` and backs
   `streams.market_data`. `private_client` connects to the authenticated
   `wss://ws-auth.kraken.com/v2` and backs `streams.private` (account channel
   subscriptions).
 - `trading_ws` -- WebSocket v2 trading RPCs (order placement/cancellation), request/reply
-  rather than subscriptions. Reaches Kraken over the *same* `private_client` connection
-  `streams.private` uses -- Kraken serves both over one authenticated socket -- but is
+  rather than subscriptions. Uses the *same* `private_client` as
+  `streams.private` -- Kraken serves both on one authenticated URL -- but is
   its own top-level surface, kept out of `streams` since its calls are `await`ed
   directly rather than iterated.
 

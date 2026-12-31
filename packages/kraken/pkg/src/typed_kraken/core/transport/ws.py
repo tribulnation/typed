@@ -11,6 +11,11 @@ with a `token_cache`/`fetch_token` pair, mirroring how `transport/http.py`'s
 `credentials` field alone distinguishes public/private HTTP calls on one client class.
 When present, the token is merged into every outgoing `params` (subscribe requests and
 RPC calls alike), since Kraken attaches it the same way in both cases.
+
+Verified live: on one connection Kraken takes each pair of a channel once, whatever the
+options. A second book depth or OHLC interval of a pair is refused as `Already
+subscribed`, and book pushes do not say their depth. So a push is routed by its channel
+and pair, and each set of options (depth, interval, ...) has its own connection.
 """
 
 from typing_extensions import (
@@ -20,16 +25,23 @@ from typing_extensions import (
   Literal,
   Mapping,
   NotRequired,
+  Sequence,
   TypeVar,
   cast,
 )
-from dataclasses import dataclass, field
+from contextlib import suppress
+from dataclasses import dataclass, field, replace
 from datetime import timedelta
+import asyncio
 import json
 
+from websockets.exceptions import WebSocketException
+
+from typed_core.exceptions import NetworkError
 from typed_core.util import StreamManager
 from typed_core.validation import TypedDict, validator
 from typed_core.ws import StreamsRpc
+from typed_core.ws.socket import Context
 from typed_core.ws.streams_rpc import Message, Response, Subscription
 
 from ..auth import AuthResult, TokenCache
@@ -66,6 +78,11 @@ class MethodReply(TypedDict):
   time_out: NotRequired[str]
 
 
+def channel_key(channel: str, pairs: Sequence[str]) -> str:
+  """Identify a subscription within its connection, such as `book:BTC/USD,ETH/USD`."""
+  return f'{channel}:{",".join(pairs)}' if pairs else channel
+
+
 @dataclass
 class SocketConnection(
   StreamsRpc[
@@ -77,6 +94,13 @@ class SocketConnection(
   """Bound to `TokenCache.get(...)` by the owning `KrakenSocketClient`; `None` on the
   public connection.
   """
+  routes: dict[str, str] = field(default_factory=dict, init=False, repr=False)
+  """The subscription (a `channel_key`) of each `channel:pair`."""
+
+  def connection_closed(self, ctx: Context):
+    """Forget the closed connection's routes."""
+    self.routes.clear()
+    super().connection_closed(ctx)
 
   async def send(self, msg: dict):
     ws = await self.ws
@@ -99,28 +123,66 @@ class SocketConnection(
         kind='response', id=obj['req_id'], response=cast(MethodReply, obj)
       )
     if 'channel' in obj:
+      channel: str = obj['channel']
+      match obj.get('data'):
+        case [{'symbol': symbol}, *_]:  # A push never mixes pairs.
+          channel = self.routes.get(channel_key(channel, [symbol]), channel)
+        case []:  # The trade snapshot of a quiet pair, which it does not name.
+          owners = {v for k, v in self.routes.items() if k.startswith(f'{channel}:')}
+          if len(owners) == 1:
+            channel = owners.pop()
       return Subscription(
         kind='subscription',
-        channel=obj['channel'],
+        channel=channel,
         notification=cast(Notification, obj),
       )
     return None
 
+  def forget_routes(self, key: str):
+    """Stop routing pushes to the subscription `key`."""
+    self.routes = {k: v for k, v in self.routes.items() if v != key}
+
   async def request_subscription(
     self, channel: str, params: Mapping[str, Any] | None = None
   ) -> MethodReply:
-    reply = await self.rpc_request(
-      {'method': 'subscribe', 'params': {'channel': channel, **(params or {})}}
-    )
-    if not reply['success']:
-      raise_error([reply.get('error', f'subscribe "{channel}" failed')])
-    return reply
+    """Subscribe to one channel.
+
+    Raises:
+      RuntimeError: Another subscription has one of the pairs, with the same options.
+    """
+    if self.token_source is not None:
+      await self.token_source()  # Cached first: if this fails, nothing was sent yet.
+    params = params or {}
+    pairs = params.get('symbol', [])
+    key = channel_key(channel, pairs)
+    routes = [channel_key(channel, [pair]) for pair in pairs]
+    if taken := [route for route in routes if route in self.routes]:
+      raise RuntimeError(f'Already subscribed to {", ".join(taken)}')
+    self.routes.update(dict.fromkeys(routes, key))
+    params = {'channel': channel, **params}
+    try:
+      reply = await self.rpc_request({'method': 'subscribe', 'params': params})
+      if not reply['success']:
+        raise_error([reply.get('error', f'subscribe "{channel}" failed')])
+      return reply
+    except BaseException:
+      self.forget_routes(key)
+      # Kraken may have taken it, or some of its pairs. Nobody waits for this reply.
+      id = self.counter
+      self.counter += 1
+      with suppress(NetworkError, WebSocketException):
+        await self.rpc_send(id, {'method': 'unsubscribe', 'params': params})
+      raise
 
   async def request_unsubscription(
     self, channel: str, params: Mapping[str, Any] | None = None
   ) -> MethodReply:
+    """Unsubscribe from one channel."""
+    params = params or {}
+    # Before the request: once it is answered, the pairs may have a new subscription.
+    self.forget_routes(channel_key(channel, params.get('symbol', [])))
     reply = await self.rpc_request(
-      {'method': 'unsubscribe', 'params': {'channel': channel, **(params or {})}}
+      {'method': 'unsubscribe', 'params': {'channel': channel, **params}}
     )
     if not reply['success']:
       raise_error([reply.get('error', f'unsubscribe "{channel}" failed')])
@@ -129,12 +191,15 @@ class SocketConnection(
 
 @dataclass(kw_only=True)
 class KrakenSocketClient(SocketClient):
-  """Kraken Spot WebSocket v2 client, owning connection, token auth and validation --
+  """Kraken Spot WebSocket v2 client, owning connections, token auth and validation --
   backs both `StreamEndpoint` (channel subscriptions) and `WsRpcEndpoint` (trading
   methods).
   """
 
   conn: SocketConnection = field(default_factory=SocketConnection)
+  """For requests, and for subscriptions without options."""
+  conns: dict[str, SocketConnection] = field(default_factory=dict, init=False)
+  """For subscriptions with options: one for each set of them, connected on first use."""
   validate: bool = True
 
   @classmethod
@@ -174,7 +239,21 @@ class KrakenSocketClient(SocketClient):
     return self
 
   async def __aexit__(self, exc_type, exc_value, traceback):
-    await self.conn.__aexit__(exc_type, exc_value, traceback)
+    await asyncio.gather(
+      *(
+        conn.__aexit__(exc_type, exc_value, traceback)
+        for conn in (self.conn, *self.conns.values())
+      )
+    )
+
+  def connection(self, options: Mapping[str, Any]) -> SocketConnection:
+    """The connection for subscriptions with these options."""
+    if not options:
+      return self.conn
+    key = json.dumps(options, sort_keys=True)
+    if key not in self.conns:
+      self.conns[key] = replace(self.conn)
+    return self.conns[key]
 
   def subscribe(
     self,
@@ -184,7 +263,11 @@ class KrakenSocketClient(SocketClient):
     validator: validator[T] | None = None,
     validate: bool | None = None,
   ) -> StreamManager[T, Any, Any]:
-    manager = self.conn.subscribe(channel, params)
+    options = dict(params or {})
+    pairs = options.pop('symbol', [])
+    manager = self.connection(options).subscribe(
+      channel_key(channel, pairs), params, request_channel=channel
+    )
     if validator is None or not self.should_validate(validate):
       return cast(StreamManager[T, Any, Any], manager)
     return manager.map(validator)

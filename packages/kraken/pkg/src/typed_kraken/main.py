@@ -9,7 +9,7 @@ from typed_kraken.core.base import KrakenBase
 
 
 class Kraken(KrakenBase):
-  """Kraken Spot REST and WebSocket v2, plus credential-free public Futures REST and Charts. Spot private subscriptions and WebSocket trading share one authenticated connection. Futures and Charts provide public market data through separate HTTP transports.
+  """Kraken Spot REST and WebSocket v2, plus credential-free public Futures REST and Charts. Spot private subscriptions and WebSocket trading share one authenticated client. Futures and Charts provide public market data through separate HTTP transports.
 
   References:
     - [Upstream docs](https://docs.kraken.com/api-reference/)
@@ -46,8 +46,8 @@ class Kraken(KrakenBase):
   @cached_property
   def streams(self) -> Streams:
     """Kraken's Spot WebSocket v2 API: public real-time market data channels (ticker,
-    book, trade, OHLC, instrument, status) over one connection, and authenticated private
-    account channels (balances, executions) over a second, token-authenticated connection.
+    book, trade, OHLC, instrument, status), and authenticated private
+    account channels (balances, executions) on a second, token-authenticated URL.
 
     References:
       - [Upstream docs](https://docs.kraken.com/exchange/api-reference/spot-websocket)
