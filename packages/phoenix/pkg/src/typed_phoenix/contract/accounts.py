@@ -85,8 +85,12 @@ class Accounts(Builder):
   def delegate(
     self, exchange: Exchange, position_authority: str, *, subaccount: int = 0
   ) -> Instruction:
-    """Let another key trade for a trader account. It replaces the one before, and cannot
-    withdraw. Only the wallet itself can sign this.
+    """Let another key trade for a trader account. It replaces the one before. Only the
+    wallet itself can sign this.
+
+    The key cannot withdraw, but it can take the collateral by swapping it at any price,
+    unless `update_preferences(exchange, position_authority_swap=False)` turned that off. Many
+    older accounts have it on: sign both together.
 
     Args:
       exchange: What `client.exchange.get()` returned.
@@ -135,8 +139,8 @@ class Accounts(Builder):
       exchange: What `client.exchange.get()` returned.
       collateral_sweep: Whether anyone may move an isolated account's idle collateral back
         to the cross-margin one. By default, unchanged.
-      position_authority_swap: Whether the position authority may swap collateral. By
-        default, unchanged.
+      position_authority_swap: Whether the position authority may swap collateral. It can
+        then name any price, and so take it. By default, unchanged.
       subaccount: 0 is the cross-margin account, others are isolated.
 
     Raises:

@@ -114,6 +114,9 @@ holds nothing but what it trades with.
 No swap has been built for a real account with this client yet: a wallet without one gets a
 `BadRequest`.
 
+The wallet's [separate trading key](trade-with-a-separate-key.md) can swap too, at any price, unless
+`accounts.update_preferences(exchange, position_authority_swap=False)` turned that off.
+
 ## History
 
 ```python
