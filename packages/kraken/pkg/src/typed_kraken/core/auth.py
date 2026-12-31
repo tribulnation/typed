@@ -110,8 +110,8 @@ class TokenCache:
   `GetWebSocketsToken` -- a private REST call, signed like any other. WebSocket
   private channels/methods send this token per-request instead of per-message signing.
 
-  Construct one per private connection -- don't share a single instance across two
-  physically separate sockets, so neither's fetch blocks or races the other's.
+  One instance serves every private connection of a client: the token belongs to the
+  account, not to a connection.
   """
 
   _token: str | None = field(default=None, init=False, repr=False)
