@@ -17,4 +17,4 @@ Task-focused guides for the most common workflows.
 - [Place & Manage Orders](place-and-manage-orders.md) - limit and market orders, cancels, isolated margin
 - [Place Conditional & TWAP Orders](place-conditional-and-twap-orders.md) - stop losses, take profits, orders split over time
 - [Manage Collateral](manage-collateral.md) - deposit, withdraw, transfer and swap
-- [Trade With a Separate Key](trade-with-a-separate-key.md) - a key that can trade and cannot withdraw
+- [Trade With a Separate Key](trade-with-a-separate-key.md) - a program that trades without the wallet's own key

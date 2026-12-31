@@ -43,7 +43,8 @@ private_key = str(key)  # the 64 bytes in base58: a secret
 ```
 
 Use a wallet that holds only what you trade with. To keep the wallet's key out of your program,
-[trade with a separate key](how-to/trade-with-a-separate-key.md): it cannot withdraw.
+[trade with a separate key](how-to/trade-with-a-separate-key.md). It cannot
+withdraw, but turn off its swaps too, as shown there: with them it can take the collateral.
 
 ## Choose a Node
 

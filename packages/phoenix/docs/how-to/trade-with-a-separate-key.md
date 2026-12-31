@@ -7,8 +7,14 @@ program then runs with that key, and the wallet's own key stays out of it.
 | - | - |
 | Can | Place and cancel orders, conditional and TWAP orders included; open isolated accounts and move collateral between your accounts |
 | Cannot | Withdraw, or give the right to another key: the program answers `IncorrectAuthority` |
+| Must be denied | Swapping the collateral: see below |
 
-It can still lose the collateral by trading badly. If it leaks, take the right back at once.
+**A key that may swap can take the collateral.** Phoenix lets it swap at any price, even for
+nothing, unless the account has a preference against that. New accounts have it. Many older ones
+do not, so set it whenever you give the right, as below. The program then answers
+`AuthPositionAuthoritySwapDisabled`, and only the wallet can allow swaps again.
+
+The key can still lose the collateral by trading badly. If it leaks, take the right back at once.
 
 ## Give the Right
 
@@ -24,8 +30,11 @@ secret = str(trading_key)  # store it: it is PHOENIX_PRIVATE_KEY of the trading 
 
 async with Phoenix.new() as wallet:  # built with the wallet's own key
   exchange = await wallet.exchange.get()
-  delegate = wallet.contract.accounts.delegate(exchange, str(trading_key.pubkey()))
-  signed = await wallet.transactions.sign(delegate)
+  accounts = wallet.contract.accounts
+  signed = await wallet.transactions.sign([
+    accounts.update_preferences(exchange, position_authority_swap=False),
+    accounts.delegate(exchange, str(trading_key.pubkey())),
+  ])
 ```
 
 Save, send and follow it as in [Sign & Send Transactions](sign-and-send-transactions.md). Then send
@@ -105,7 +114,8 @@ orders it left: cancel them too, in every account.
 ## Isolated Accounts
 
 To let the key trade in an isolated account, `accounts.sync_from_parent(exchange, subaccount=1)`
-copies the position authority of cross margin; or pass `subaccount=1` to `delegate`.
+copies the position authority of cross margin, and whether it may swap; or pass `subaccount=1` to
+both `update_preferences` and `delegate`.
 
 ## What It Cannot Read
 
