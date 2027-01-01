@@ -82,8 +82,7 @@ async with Kraken.new() as client:
 ```
 
 `amend_order` edits a live order in place, preserving its `txid` and queue priority
-where possible. `edit_order` is the older cancel-replace equivalent (issues a new
-`txid`) -- kept for compatibility, `amend_order` is preferred. The WebSocket
+where possible. Kraken retires the older `edit_order` on 1 February 2027. The WebSocket
 equivalents (`trading_ws.amend_order`, `.cancel_order`) take the same
 identifiers -- `order_id`/`cl_ord_id`/`order_userref` -- and also accept lists to cancel
 several orders in one call.
@@ -104,6 +103,51 @@ async with Kraken.new() as client:
 
 `trading_ws.batch_add`/`.batch_cancel` do the same over WebSocket, up to 15 orders
 per batch.
+
+## Order Groups
+
+`add_group` places related orders in one call, and Kraken manages them from there:
+
+| `group_type` | What it does |
+|---|---|
+| `oco` | Two orders at once. As one fills, the other is reduced or cancelled. |
+| `oto` | An entry order that creates one more order as it fills. |
+| `bracket` | An entry order that creates a take-profit and a stop-loss exit as it fills. |
+
+```python
+from decimal import Decimal
+from typed_kraken import Kraken
+
+async with Kraken.new() as client:
+  placed = await client.spot.trading.add_group({
+    'group_type': 'bracket',
+    'primary_order': {
+      'ordertype': 'limit', 'type': 'buy', 'pair': 'XBTUSD',
+      'volume': Decimal('0.0001'), 'price': Decimal(50000),
+    },
+    'orders': [
+      {
+        'ordertype': 'take-profit', 'type': 'sell', 'pair': 'XBTUSD',
+        'volume': Decimal('0.0001'), 'price': Decimal(55000),
+      },
+      {
+        'ordertype': 'stop-loss', 'type': 'sell', 'pair': 'XBTUSD',
+        'volume': Decimal('0.0001'), 'price': Decimal(48500),
+      },
+    ],
+  })
+  await client.spot.trading.cancel_group(group_id=placed['group_id'])
+```
+
+Every order of a group has the same pair and quantity. If Kraken refuses one, it places none.
+Open orders, closed orders and `streams.private.executions` report the `group_id`,
+`group_type` and `group_role` of each order.
+
+`trading_ws.add_group` and `.cancel_group` do the same over WebSocket.
+
+Groups replace the conditional close of a single order (`close`, or `conditional` over
+WebSocket), which Kraken retires on 1 February 2027. The order becomes the `primary_order` of an
+`oto` group, and its close order the only entry of `orders`.
 
 ## Dead Man's Switch
 

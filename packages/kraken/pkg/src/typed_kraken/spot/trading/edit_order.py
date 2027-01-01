@@ -67,7 +67,9 @@ class OrderEdited(TypedDict):
 
 
 class EditOrder(RpcEndpoint):
-  """Legacy cancel-replace: edits the parameters of a live order by cancelling it and creating a new order with the adjusted parameters, returning a new `txid`. Superseded by `AmendOrder`, which edits in place and resolves this endpoint's caveats with better performance. Caveats: triggered stop-loss/take-profit orders are not supported; orders with a conditional close attached are not supported; an edit reducing volume below the already-executed volume is rejected; `cl_ord_id` is not supported; executions stay associated with the original order rather than the replacement; queue position is not maintained.
+  """Deprecated: Kraken retires it on 1 February 2027. Use `amend_order`.
+
+  Legacy cancel-replace: edits the parameters of a live order by cancelling it and creating a new order with the adjusted parameters, returning a new `txid`. Superseded by `AmendOrder`, which edits in place and resolves this endpoint's caveats with better performance. Caveats: triggered stop-loss/take-profit orders are not supported; orders with a conditional close attached are not supported; an edit reducing volume below the already-executed volume is rejected; `cl_ord_id` is not supported; executions stay associated with the original order rather than the replacement; queue position is not maintained.
 
   **API Key Permissions Required:** `Orders and trades - Create & modify orders` and `Orders and trades - Cancel & close orders`"""
 
@@ -88,7 +90,9 @@ class EditOrder(RpcEndpoint):
     validate_: bool | None = None,
     validate: bool | None = None,
   ) -> OrderEdited:
-    """Legacy cancel-replace: edits the parameters of a live order by cancelling it and creating a new order with the adjusted parameters, returning a new `txid`. Superseded by `AmendOrder`, which edits in place and resolves this endpoint's caveats with better performance. Caveats: triggered stop-loss/take-profit orders are not supported; orders with a conditional close attached are not supported; an edit reducing volume below the already-executed volume is rejected; `cl_ord_id` is not supported; executions stay associated with the original order rather than the replacement; queue position is not maintained.
+    """Deprecated: Kraken retires it on 1 February 2027. Use `amend_order`.
+
+    Legacy cancel-replace: edits the parameters of a live order by cancelling it and creating a new order with the adjusted parameters, returning a new `txid`. Superseded by `AmendOrder`, which edits in place and resolves this endpoint's caveats with better performance. Caveats: triggered stop-loss/take-profit orders are not supported; orders with a conditional close attached are not supported; an edit reducing volume below the already-executed volume is rejected; `cl_ord_id` is not supported; executions stay associated with the original order rather than the replacement; queue position is not maintained.
 
     **API Key Permissions Required:** `Orders and trades - Create & modify orders` and `Orders and trades - Cancel & close orders`
 

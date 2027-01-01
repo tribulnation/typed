@@ -1,13 +1,13 @@
-"""WebSocket transport: Kraken Spot v2's request/reply-plus-channel-push socket.
+"""WebSocket transport: the request/reply-plus-channel-push socket of Kraken Spot v2 and of
+the unified WebSocket for derivatives, which speaks the same protocol (`FuturesConnection`).
 
 Kraken correlates every reply -- subscribe/unsubscribe acks and trading-method replies
 alike -- by the same client-supplied `req_id`, so `typed_core.ws.StreamsRpc` is a
 direct fit: `request_subscription`/`request_unsubscription` are just `rpc_request` calls
 with `method: "subscribe"`/`"unsubscribe"`.
 
-One `KrakenSocketClient` class backs both the public (`ws.kraken.com/v2`) and private
-(`ws-auth.kraken.com/v2`) connections -- the only difference is whether it was built
-with a `token_cache`/`fetch_token` pair, mirroring how `transport/http.py`'s
+One `KrakenSocketClient` class backs the public and private connections of both -- the only
+difference is whether it was built with a `token_cache`/`fetch_token` pair, mirroring how `transport/http.py`'s
 `credentials` field alone distinguishes public/private HTTP calls on one client class.
 When present, the token is merged into every outgoing `params` (subscribe requests and
 RPC calls alike), since Kraken attaches it the same way in both cases.
@@ -29,9 +29,11 @@ from typing_extensions import (
   TypeVar,
   cast,
 )
+from collections import deque
 from contextlib import suppress
 from dataclasses import dataclass, field, replace
 from datetime import timedelta
+from decimal import Decimal
 import asyncio
 import json
 
@@ -52,6 +54,14 @@ T = TypeVar('T')
 
 SPOT_WS_URL = 'wss://ws.kraken.com/v2'
 SPOT_WS_AUTH_URL = 'wss://ws-auth.kraken.com/v2'
+FUTURES_WS_URL = 'wss://uws.kraken.com/v2/public'
+FUTURES_WS_AUTH_URL = 'wss://uws.kraken.com/v2/private'
+FUTURES_REQUESTS_PER_SECOND = 20
+"""How many requests a derivatives connection sends in a second. Kraken takes 25
+(measured, not documented). Its refusal of more does not name the request, whose caller
+would wait forever."""
+ACCOUNT_CHANNELS = frozenset(('balances', 'ledgers', 'preferences'))
+"""Channels of the unified WebSocket that cover every asset class at once."""
 
 
 class Notification(TypedDict):
@@ -102,6 +112,14 @@ class SocketConnection(
     self.routes.clear()
     super().connection_closed(ctx)
 
+  def decode(self, msg: str | bytes) -> Any:
+    """Read one frame."""
+    return json.loads(msg)
+
+  async def pace(self):
+    """Wait until the venue takes another request. Spot needs no wait: it answers a request
+    over its rate with an error."""
+
   async def send(self, msg: dict):
     ws = await self.ws
     await ws.send(json.dumps(msg))
@@ -117,7 +135,7 @@ class SocketConnection(
   def parse_msg(
     self, msg: str | bytes, /
   ) -> 'Message[MethodReply, Notification] | None':
-    obj = json.loads(msg)
+    obj = self.decode(msg)
     if 'req_id' in obj:
       return Response(
         kind='response', id=obj['req_id'], response=cast(MethodReply, obj)
@@ -152,6 +170,7 @@ class SocketConnection(
     """
     if self.token_source is not None:
       await self.token_source()  # Cached first: if this fails, nothing was sent yet.
+    await self.pace()  # Here for the same reason.
     params = params or {}
     pairs = params.get('symbol', [])
     key = channel_key(channel, pairs)
@@ -170,6 +189,7 @@ class SocketConnection(
       # Kraken may have taken it, or some of its pairs. Nobody waits for this reply.
       id = self.counter
       self.counter += 1
+      await self.pace()
       with suppress(NetworkError, WebSocketException):
         await self.rpc_send(id, {'method': 'unsubscribe', 'params': params})
       raise
@@ -177,22 +197,72 @@ class SocketConnection(
   async def request_unsubscription(
     self, channel: str, params: Mapping[str, Any] | None = None
   ) -> MethodReply:
-    """Unsubscribe from one channel."""
+    """Unsubscribe from one channel, also if the caller is cancelled while it waits."""
     params = params or {}
+
+    async def unsubscribe() -> MethodReply:
+      """Send the request in its turn."""
+      await self.pace()
+      return await self.rpc_request(
+        {'method': 'unsubscribe', 'params': {'channel': channel, **params}}
+      )
+
     # Before the request: once it is answered, the pairs may have a new subscription.
     self.forget_routes(channel_key(channel, params.get('symbol', [])))
-    reply = await self.rpc_request(
-      {'method': 'unsubscribe', 'params': {'channel': channel, **params}}
-    )
+    reply = await asyncio.shield(asyncio.ensure_future(unsubscribe()))
     if not reply['success']:
       raise_error([reply.get('error', f'unsubscribe "{channel}" failed')])
     return reply
 
 
+@dataclass
+class FuturesConnection(SocketConnection):
+  """A connection to Kraken's unified WebSocket, for derivatives.
+
+  It speaks Spot v2's protocol, plus an `asset_class` that every request names, except on
+  the account-wide channels, which refuse it. Numbers keep the digits Kraken sent: the
+  book's checksum is computed over them. Requests over Kraken's rate wait for their turn.
+  """
+
+  sent: deque[float] = field(
+    default_factory=lambda: deque(maxlen=FUTURES_REQUESTS_PER_SECOND),
+    init=False,
+    repr=False,
+  )
+  """When the last requests were sent, by the event loop's clock."""
+  turn: asyncio.Lock = field(default_factory=asyncio.Lock, init=False, repr=False)
+  """Lets requests go one at a time, in the order they were made."""
+
+  def connection_closed(self, ctx: Context):
+    """Forget the closed connection's requests: Kraken counts each connection's."""
+    self.sent.clear()
+    super().connection_closed(ctx)
+
+  async def pace(self):
+    """Wait until Kraken's rate allows another request."""
+    async with self.turn:
+      now = asyncio.get_running_loop().time
+      if len(self.sent) == FUTURES_REQUESTS_PER_SECOND:
+        # Later than one second: requests can arrive closer together than they were sent.
+        await asyncio.sleep(self.sent[0] + 1.2 - now())
+      self.sent.append(now())
+
+  def decode(self, msg: str | bytes) -> Any:
+    """Read one frame, its decimal numbers as `Decimal`."""
+    return json.loads(msg, parse_float=Decimal)
+
+  async def rpc_send(self, id: int, req: dict, /):
+    """Send a request for derivatives."""
+    params = req.get('params', {})
+    if params.get('channel') not in ACCOUNT_CHANNELS:
+      req = {**req, 'params': {'asset_class': 'derivatives', **params}}
+    await super().rpc_send(id, req)
+
+
 @dataclass(kw_only=True)
 class KrakenSocketClient(SocketClient):
-  """Kraken Spot WebSocket v2 client, owning connections, token auth and validation --
-  backs both `StreamEndpoint` (channel subscriptions) and `WsRpcEndpoint` (trading
+  """Kraken WebSocket v2 client, for Spot or derivatives, owning connections, token auth
+  and validation -- backs both `StreamEndpoint` (channel subscriptions) and `WsRpcEndpoint` (trading
   methods).
   """
 
@@ -207,6 +277,7 @@ class KrakenSocketClient(SocketClient):
     cls,
     url: str = SPOT_WS_URL,
     *,
+    connection: type[SocketConnection] = SocketConnection,
     token_cache: TokenCache | None = None,
     fetch_token: 'Callable[[], Awaitable[AuthResult]] | None' = None,
     validate: bool = True,
@@ -219,6 +290,7 @@ class KrakenSocketClient(SocketClient):
     Args:
       url: `SPOT_WS_URL` for the public connection, `SPOT_WS_AUTH_URL` for the private
         one.
+      connection: `FuturesConnection` for the unified WebSocket.
       token_cache: Set together with `fetch_token` for the private connection; both
         `None` for the public connection.
       fetch_token: Bound to the Spot HTTP client's `get_ws_token`.
@@ -226,7 +298,7 @@ class KrakenSocketClient(SocketClient):
     token_source = None
     if token_cache is not None and fetch_token is not None:
       token_source = lambda: token_cache.get(fetch_token)  # noqa: E731
-    conn = SocketConnection(
+    conn = connection(
       url=url, timeout=timeout, ping_interval=ping_interval, token_source=token_source
     )
     return cls(conn=conn, validate=validate)
@@ -280,6 +352,7 @@ class KrakenSocketClient(SocketClient):
     validator: validator[T] | None = None,
     validate: bool | None = None,
   ) -> T:
+    await self.conn.pace()
     reply = await self.conn.rpc_request(
       {'method': method, 'params': dict(params or {})}
     )
@@ -298,6 +371,7 @@ class KrakenSocketClient(SocketClient):
     validator: validator[T] | None = None,
     validate: bool | None = None,
   ) -> T:
+    await self.conn.pace()
     reply = await self.conn.rpc_request(
       {'method': method, 'params': dict(params or {})}
     )

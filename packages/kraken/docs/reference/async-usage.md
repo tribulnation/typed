@@ -81,7 +81,7 @@ async with Kraken.new(public=True) as client:
 ## Trading (WebSocket)
 
 `trading_ws` is a separate top-level surface, not part of `streams`: its methods
-(`add_order`, `cancel_order`, `edit_order`, ...) are plain WebSocket RPC calls, not
+(`add_order`, `cancel_order`, `amend_order`, ...) are plain WebSocket RPC calls, not
 subscriptions -- `await` them directly, the same as an HTTP call:
 
 ```python

@@ -27,11 +27,14 @@ class Meta(TypedDict):
 
 
 JSON_BODY_PATHS = {
+  '/0/private/AddGroup',
   '/0/private/AddOrderBatch',
+  '/0/private/CancelGroup',
   '/0/private/CancelOrderBatch',
 }
-"""Private Spot endpoints Kraken rejects a form-urlencoded body on -- confirmed live
-(`spec/status.md`). A fixed per-path table: the wire-shape dispatch a generated call
+"""Private Spot endpoints that take a JSON body. Kraken rejects a form-urlencoded one on the
+two batch calls -- confirmed live (`spec/status.md`). A group is nested, which a form cannot
+express, and its documentation has JSON. A fixed per-path table: the wire-shape dispatch a generated call
 can't see (design §7 already sanctions this -- alchemy's own `core.rpc.ChainRpc`
 positional-JSON-RPC dispatch is the precedent), not spec data."""
 
@@ -73,8 +76,8 @@ class RpcClient(Protocol):
     validator: 'validator[T] | None' = None,
     validate: bool | None = None,
   ) -> T:
-    """Sign and send a POST request with a JSON body, for the two endpoints Kraken
-    rejects a form-urlencoded body on (`JSON_BODY_PATHS`).
+    """Sign and send a POST request with a JSON body, for the endpoints in
+    `JSON_BODY_PATHS`.
 
     Raises:
       AuthError: This transport was built with no credentials (`public=True` upstream).

@@ -9,6 +9,7 @@ here. See those endpoints' own `notes`.
 
 from typing_extensions import Annotated
 from datetime import datetime, timezone
+from decimal import Decimal
 from pydantic import BeforeValidator, PlainSerializer
 
 from typed_core.times import IsoConverter, EpochConverter
@@ -52,3 +53,7 @@ TimestampMillis = Annotated[
   PlainSerializer(timestamp_millis.dump, when_used='json'),
 ]
 """An aware timestamp serialized as epoch milliseconds for Futures chart rows."""
+
+
+JsonDecimal = Annotated[Decimal, PlainSerializer(float, when_used='json')]
+"""A JSON number, read exactly and sent as a number."""

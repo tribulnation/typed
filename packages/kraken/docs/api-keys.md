@@ -1,7 +1,8 @@
 # API Keys Setup
 
 Private `spot.account`, `spot.trading`, `spot.funding`, and `spot.earn` methods, plus
-`streams.private` and `trading_ws`, need a Kraken API key pair. Public market data
+`streams.private`, `trading_ws`, `futures_streams.private` and `futures_trading_ws`, need a
+Kraken API key pair. Public market data
 needs none.
 
 ## Create An API Key

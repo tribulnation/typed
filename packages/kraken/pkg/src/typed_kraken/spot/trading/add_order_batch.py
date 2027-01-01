@@ -55,7 +55,7 @@ class BatchOrderIceberg(TypedDict):
   expiretm: NotRequired[str]
   """Expiry time for `GTD` orders, up to one month in the future: `0` for no expiration (default), an absolute unix timestamp, or `+<n>` for `<n>` seconds from now, minimum 5."""
   close: NotRequired[ConditionalCloseOrder | None]
-  """Conditional close order, attached to this order. Triggered by execution of the primary order in the same quantity and opposite direction, but once triggered becomes an independent order that may reduce or increase net position, not just close it."""
+  """Deprecated: Kraken retires it on 1 February 2027. Use `add_group`. Conditional close order, attached to this order. Triggered by execution of the primary order in the same quantity and opposite direction, but once triggered becomes an independent order that may reduce or increase net position, not just close it."""
   price: str
   """Limit price for the order. May be prefixed with `+`/`-` (offset from last traded price) or `#` (add or subtract depending on order direction), and suffixed with `%` for a relative percentage instead of an absolute difference."""
   displayvol: str
@@ -90,7 +90,7 @@ class BatchOrderLimit(TypedDict):
   expiretm: NotRequired[str]
   """Expiry time for `GTD` orders, up to one month in the future: `0` for no expiration (default), an absolute unix timestamp, or `+<n>` for `<n>` seconds from now, minimum 5."""
   close: NotRequired[ConditionalCloseOrder | None]
-  """Conditional close order, attached to this order. Triggered by execution of the primary order in the same quantity and opposite direction, but once triggered becomes an independent order that may reduce or increase net position, not just close it."""
+  """Deprecated: Kraken retires it on 1 February 2027. Use `add_group`. Conditional close order, attached to this order. Triggered by execution of the primary order in the same quantity and opposite direction, but once triggered becomes an independent order that may reduce or increase net position, not just close it."""
   price: str
   """Limit price for the order. May be prefixed with `+`/`-` (offset from last traded price) or `#` (add or subtract depending on order direction), and suffixed with `%` for a relative percentage instead of an absolute difference."""
 
@@ -123,7 +123,7 @@ class BatchOrderMarket(TypedDict):
   expiretm: NotRequired[str]
   """Expiry time for `GTD` orders, up to one month in the future: `0` for no expiration (default), an absolute unix timestamp, or `+<n>` for `<n>` seconds from now, minimum 5."""
   close: NotRequired[ConditionalCloseOrder | None]
-  """Conditional close order, attached to this order. Triggered by execution of the primary order in the same quantity and opposite direction, but once triggered becomes an independent order that may reduce or increase net position, not just close it."""
+  """Deprecated: Kraken retires it on 1 February 2027. Use `add_group`. Conditional close order, attached to this order. Triggered by execution of the primary order in the same quantity and opposite direction, but once triggered becomes an independent order that may reduce or increase net position, not just close it."""
 
 
 class BatchOrderSettlePosition(TypedDict):
@@ -154,7 +154,7 @@ class BatchOrderSettlePosition(TypedDict):
   expiretm: NotRequired[str]
   """Expiry time for `GTD` orders, up to one month in the future: `0` for no expiration (default), an absolute unix timestamp, or `+<n>` for `<n>` seconds from now, minimum 5."""
   close: NotRequired[ConditionalCloseOrder | None]
-  """Conditional close order, attached to this order. Triggered by execution of the primary order in the same quantity and opposite direction, but once triggered becomes an independent order that may reduce or increase net position, not just close it."""
+  """Deprecated: Kraken retires it on 1 February 2027. Use `add_group`. Conditional close order, attached to this order. Triggered by execution of the primary order in the same quantity and opposite direction, but once triggered becomes an independent order that may reduce or increase net position, not just close it."""
 
 
 class BatchOrderStopLoss(TypedDict):
@@ -185,7 +185,7 @@ class BatchOrderStopLoss(TypedDict):
   expiretm: NotRequired[str]
   """Expiry time for `GTD` orders, up to one month in the future: `0` for no expiration (default), an absolute unix timestamp, or `+<n>` for `<n>` seconds from now, minimum 5."""
   close: NotRequired[ConditionalCloseOrder | None]
-  """Conditional close order, attached to this order. Triggered by execution of the primary order in the same quantity and opposite direction, but once triggered becomes an independent order that may reduce or increase net position, not just close it."""
+  """Deprecated: Kraken retires it on 1 February 2027. Use `add_group`. Conditional close order, attached to this order. Triggered by execution of the primary order in the same quantity and opposite direction, but once triggered becomes an independent order that may reduce or increase net position, not just close it."""
   price: str
   """Trigger price for the order. May be prefixed with `+`/`-` (offset from last traded price) or `#` (add or subtract depending on order direction), and suffixed with `%` for a relative percentage instead of an absolute difference."""
   trigger: NotRequired[Literal['index', 'last']]
@@ -220,7 +220,7 @@ class BatchOrderStopLossLimit(TypedDict):
   expiretm: NotRequired[str]
   """Expiry time for `GTD` orders, up to one month in the future: `0` for no expiration (default), an absolute unix timestamp, or `+<n>` for `<n>` seconds from now, minimum 5."""
   close: NotRequired[ConditionalCloseOrder | None]
-  """Conditional close order, attached to this order. Triggered by execution of the primary order in the same quantity and opposite direction, but once triggered becomes an independent order that may reduce or increase net position, not just close it."""
+  """Deprecated: Kraken retires it on 1 February 2027. Use `add_group`. Conditional close order, attached to this order. Triggered by execution of the primary order in the same quantity and opposite direction, but once triggered becomes an independent order that may reduce or increase net position, not just close it."""
   price: str
   """Trigger price for the order. May be prefixed with `+`/`-` (offset from last traded price) or `#` (add or subtract depending on order direction), and suffixed with `%` for a relative percentage instead of an absolute difference."""
   price2: str
@@ -257,7 +257,7 @@ class BatchOrderTakeProfit(TypedDict):
   expiretm: NotRequired[str]
   """Expiry time for `GTD` orders, up to one month in the future: `0` for no expiration (default), an absolute unix timestamp, or `+<n>` for `<n>` seconds from now, minimum 5."""
   close: NotRequired[ConditionalCloseOrder | None]
-  """Conditional close order, attached to this order. Triggered by execution of the primary order in the same quantity and opposite direction, but once triggered becomes an independent order that may reduce or increase net position, not just close it."""
+  """Deprecated: Kraken retires it on 1 February 2027. Use `add_group`. Conditional close order, attached to this order. Triggered by execution of the primary order in the same quantity and opposite direction, but once triggered becomes an independent order that may reduce or increase net position, not just close it."""
   price: str
   """Trigger price for the order. May be prefixed with `+`/`-` (offset from last traded price) or `#` (add or subtract depending on order direction), and suffixed with `%` for a relative percentage instead of an absolute difference."""
   trigger: NotRequired[Literal['index', 'last']]
@@ -292,7 +292,7 @@ class BatchOrderTakeProfitLimit(TypedDict):
   expiretm: NotRequired[str]
   """Expiry time for `GTD` orders, up to one month in the future: `0` for no expiration (default), an absolute unix timestamp, or `+<n>` for `<n>` seconds from now, minimum 5."""
   close: NotRequired[ConditionalCloseOrder | None]
-  """Conditional close order, attached to this order. Triggered by execution of the primary order in the same quantity and opposite direction, but once triggered becomes an independent order that may reduce or increase net position, not just close it."""
+  """Deprecated: Kraken retires it on 1 February 2027. Use `add_group`. Conditional close order, attached to this order. Triggered by execution of the primary order in the same quantity and opposite direction, but once triggered becomes an independent order that may reduce or increase net position, not just close it."""
   price: str
   """Trigger price for the order. May be prefixed with `+`/`-` (offset from last traded price) or `#` (add or subtract depending on order direction), and suffixed with `%` for a relative percentage instead of an absolute difference."""
   price2: str
@@ -329,7 +329,7 @@ class BatchOrderTrailingStop(TypedDict):
   expiretm: NotRequired[str]
   """Expiry time for `GTD` orders, up to one month in the future: `0` for no expiration (default), an absolute unix timestamp, or `+<n>` for `<n>` seconds from now, minimum 5."""
   close: NotRequired[ConditionalCloseOrder | None]
-  """Conditional close order, attached to this order. Triggered by execution of the primary order in the same quantity and opposite direction, but once triggered becomes an independent order that may reduce or increase net position, not just close it."""
+  """Deprecated: Kraken retires it on 1 February 2027. Use `add_group`. Conditional close order, attached to this order. Triggered by execution of the primary order in the same quantity and opposite direction, but once triggered becomes an independent order that may reduce or increase net position, not just close it."""
   price: str
   """Relative trailing offset from the last traded price. Must use the `+` prefix (direction is inferred from the order's buy/sell side), and also accepts the `%` suffix."""
   trigger: NotRequired[Literal['index', 'last']]
@@ -364,7 +364,7 @@ class BatchOrderTrailingStopLimit(TypedDict):
   expiretm: NotRequired[str]
   """Expiry time for `GTD` orders, up to one month in the future: `0` for no expiration (default), an absolute unix timestamp, or `+<n>` for `<n>` seconds from now, minimum 5."""
   close: NotRequired[ConditionalCloseOrder | None]
-  """Conditional close order, attached to this order. Triggered by execution of the primary order in the same quantity and opposite direction, but once triggered becomes an independent order that may reduce or increase net position, not just close it."""
+  """Deprecated: Kraken retires it on 1 February 2027. Use `add_group`. Conditional close order, attached to this order. Triggered by execution of the primary order in the same quantity and opposite direction, but once triggered becomes an independent order that may reduce or increase net position, not just close it."""
   price: str
   """Relative trailing offset from the last traded price. Must use the `+` prefix (direction is inferred from the order's buy/sell side), and also accepts the `%` suffix."""
   price2: str

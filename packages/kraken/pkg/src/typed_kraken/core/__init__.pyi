@@ -1,4 +1,5 @@
 from .types import (
+  JsonDecimal,
   TimestampMillis,
   timestamp_millis,
   TimestampIso,
@@ -10,6 +11,7 @@ from .types import (
 )
 
 __all__ = [
+  'JsonDecimal',
   'TimestampMillis',
   'timestamp_millis',
   'TimestampIso',
