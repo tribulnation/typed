@@ -183,6 +183,12 @@ class ExecutionOrderEvent(TypedDict):
   """Reference price for triggered order types. Deprecated -- use `triggers`."""
   triggered_price: NotRequired[float]
   """Price which triggered the order. Deprecated -- use `triggers`."""
+  group_id: NotRequired[str]
+  """Identifier of the group of the order. Only for orders of a group."""
+  group_type: NotRequired[Literal['oco', 'oto', 'bracket']]
+  """Kind of group: `oco` (One Cancels the Other), `oto` (One Triggers the Other) or `bracket` (an entry order with two exits). Only for orders of a group."""
+  group_role: NotRequired[Literal['primary', 'template', 'secondary', 'child']]
+  """Role in the group: `primary` (the entry order), `template` (an exit that waits for the entry to fill, not in the book yet), `secondary` (an exit in the book) or `child` (an order of an `oco` group). Only for orders of a group."""
 
 
 class ExecutionTradeEvent(TypedDict):
@@ -261,6 +267,12 @@ class ExecutionTradeEvent(TypedDict):
   """Indicates if this execution is on margin, i.e. if the trade increased or reduced the size of margin borrowing."""
   position_status: NotRequired[Literal['opened', 'closing', 'closed']]
   """Status of the position on a margin order."""
+  group_id: NotRequired[str]
+  """Identifier of the group of the order. Only for orders of a group."""
+  group_type: NotRequired[Literal['oco', 'oto', 'bracket']]
+  """Kind of group: `oco` (One Cancels the Other), `oto` (One Triggers the Other) or `bracket` (an entry order with two exits). Only for orders of a group."""
+  group_role: NotRequired[Literal['primary', 'template', 'secondary', 'child']]
+  """Role in the group: `primary` (the entry order), `template` (an exit that waits for the entry to fill, not in the book yet), `secondary` (an exit in the book) or `child` (an order of an `oco` group). Only for orders of a group."""
 
 
 class ExecutionsMessage(TypedDict):

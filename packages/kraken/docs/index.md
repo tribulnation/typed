@@ -1,6 +1,6 @@
 # Typed Kraken
 
-> A typed, validated async client for Kraken Spot REST and WebSocket v2, plus public Futures REST and Charts.
+> A typed, validated async client for Kraken Spot REST and WebSocket v2, the unified WebSocket for derivatives, plus public Futures REST and Charts.
 
 ```python
 from typed_kraken import Kraken
@@ -12,8 +12,8 @@ async with Kraken.new(public=True) as client:
 
 ## Why Typed Kraken?
 
-- **🎯 Precise Types**: every `client.spot`, `client.streams`, `client.trading_ws`, `client.futures`, and `client.charts`
-  parameter and response is typed, down to `TypedDict`s and `Literal`s for Kraken's own
+- **🎯 Precise Types**: every `client.spot`, `client.streams`, `client.trading_ws`, `client.futures_streams`,
+  `client.futures_trading_ws`, `client.futures`, and `client.charts` parameter and response is typed, down to `TypedDict`s and `Literal`s for Kraken's own
   field names.
 - **✅ Runtime Validation**: REST and WebSocket v2 responses are validated against their
   schema before you see them, not just typed on paper.
@@ -31,6 +31,7 @@ pip install typed-kraken
 ## How To
 
 - [Fetch Futures Market Data](how-to/fetch-futures-market-data.md)
+- [Trade Derivatives Over WebSocket](how-to/trade-derivatives-over-websocket.md)
 
 - [Fetch Market Data](how-to/fetch-market-data.md)
 - [Listen To Streams](how-to/listen-to-streams.md)

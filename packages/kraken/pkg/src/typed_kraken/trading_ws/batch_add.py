@@ -31,6 +31,7 @@ class WsBatchOrderIceberg(TypedDict):
   order_qty: float
   """Order quantity in terms of the base asset."""
   conditional: NotRequired[WsConditionalCloseOrder]
+  """Deprecated: Kraken retires it on 1 February 2027. Use `trading_ws.add_group`. Template of the close order created on each fill of this order."""
   effective_time: NotRequired[TimestampIso]
   """Scheduled start time, RFC3339, precision to seconds."""
   expire_time: NotRequired[TimestampIso]
@@ -75,6 +76,7 @@ class WsBatchOrderLimit(TypedDict):
   order_qty: float
   """Order quantity in terms of the base asset."""
   conditional: NotRequired[WsConditionalCloseOrder]
+  """Deprecated: Kraken retires it on 1 February 2027. Use `trading_ws.add_group`. Template of the close order created on each fill of this order."""
   effective_time: NotRequired[TimestampIso]
   """Scheduled start time, RFC3339, precision to seconds."""
   expire_time: NotRequired[TimestampIso]
@@ -117,6 +119,7 @@ class WsBatchOrderMarket(TypedDict):
   order_qty: float
   """Order quantity in terms of the base asset."""
   conditional: NotRequired[WsConditionalCloseOrder]
+  """Deprecated: Kraken retires it on 1 February 2027. Use `trading_ws.add_group`. Template of the close order created on each fill of this order."""
   effective_time: NotRequired[TimestampIso]
   """Scheduled start time, RFC3339, precision to seconds."""
   expire_time: NotRequired[TimestampIso]
@@ -159,6 +162,7 @@ class WsBatchOrderSettlePosition(TypedDict):
   order_qty: float
   """Order quantity in terms of the base asset."""
   conditional: NotRequired[WsConditionalCloseOrder]
+  """Deprecated: Kraken retires it on 1 February 2027. Use `trading_ws.add_group`. Template of the close order created on each fill of this order."""
   effective_time: NotRequired[TimestampIso]
   """Scheduled start time, RFC3339, precision to seconds."""
   expire_time: NotRequired[TimestampIso]
@@ -199,6 +203,7 @@ class WsBatchOrderStopLoss(TypedDict):
   order_qty: float
   """Order quantity in terms of the base asset."""
   conditional: NotRequired[WsConditionalCloseOrder]
+  """Deprecated: Kraken retires it on 1 February 2027. Use `trading_ws.add_group`. Template of the close order created on each fill of this order."""
   effective_time: NotRequired[TimestampIso]
   """Scheduled start time, RFC3339, precision to seconds."""
   expire_time: NotRequired[TimestampIso]
@@ -240,6 +245,7 @@ class WsBatchOrderStopLossLimit(TypedDict):
   order_qty: float
   """Order quantity in terms of the base asset."""
   conditional: NotRequired[WsConditionalCloseOrder]
+  """Deprecated: Kraken retires it on 1 February 2027. Use `trading_ws.add_group`. Template of the close order created on each fill of this order."""
   effective_time: NotRequired[TimestampIso]
   """Scheduled start time, RFC3339, precision to seconds."""
   expire_time: NotRequired[TimestampIso]
@@ -283,6 +289,7 @@ class WsBatchOrderTakeProfit(TypedDict):
   order_qty: float
   """Order quantity in terms of the base asset."""
   conditional: NotRequired[WsConditionalCloseOrder]
+  """Deprecated: Kraken retires it on 1 February 2027. Use `trading_ws.add_group`. Template of the close order created on each fill of this order."""
   effective_time: NotRequired[TimestampIso]
   """Scheduled start time, RFC3339, precision to seconds."""
   expire_time: NotRequired[TimestampIso]
@@ -324,6 +331,7 @@ class WsBatchOrderTakeProfitLimit(TypedDict):
   order_qty: float
   """Order quantity in terms of the base asset."""
   conditional: NotRequired[WsConditionalCloseOrder]
+  """Deprecated: Kraken retires it on 1 February 2027. Use `trading_ws.add_group`. Template of the close order created on each fill of this order."""
   effective_time: NotRequired[TimestampIso]
   """Scheduled start time, RFC3339, precision to seconds."""
   expire_time: NotRequired[TimestampIso]
@@ -367,6 +375,7 @@ class WsBatchOrderTrailingStop(TypedDict):
   order_qty: float
   """Order quantity in terms of the base asset."""
   conditional: NotRequired[WsConditionalCloseOrder]
+  """Deprecated: Kraken retires it on 1 February 2027. Use `trading_ws.add_group`. Template of the close order created on each fill of this order."""
   effective_time: NotRequired[TimestampIso]
   """Scheduled start time, RFC3339, precision to seconds."""
   expire_time: NotRequired[TimestampIso]
@@ -408,6 +417,7 @@ class WsBatchOrderTrailingStopLimit(TypedDict):
   order_qty: float
   """Order quantity in terms of the base asset."""
   conditional: NotRequired[WsConditionalCloseOrder]
+  """Deprecated: Kraken retires it on 1 February 2027. Use `trading_ws.add_group`. Template of the close order created on each fill of this order."""
   effective_time: NotRequired[TimestampIso]
   """Scheduled start time, RFC3339, precision to seconds."""
   expire_time: NotRequired[TimestampIso]

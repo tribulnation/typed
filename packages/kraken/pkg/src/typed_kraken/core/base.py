@@ -1,4 +1,5 @@
-"""Root ownership for Spot HTTP, Spot sockets, public Futures REST and Charts."""
+"""Root ownership for Spot HTTP, Spot and derivatives sockets, public Futures REST and
+Charts."""
 
 from typing_extensions import Self
 from typed_core.http import HttpClient
@@ -10,7 +11,14 @@ from ..futures.core import FuturesHttpClient
 from ..charts.core import ChartsHttpClient
 from .auth import TokenCache, resolve_credentials
 from .transport.http import SPOT_API_URL, HttpRpcClient
-from .transport.ws import SPOT_WS_AUTH_URL, SPOT_WS_URL, KrakenSocketClient
+from .transport.ws import (
+  FUTURES_WS_AUTH_URL,
+  FUTURES_WS_URL,
+  SPOT_WS_AUTH_URL,
+  SPOT_WS_URL,
+  FuturesConnection,
+  KrakenSocketClient,
+)
 
 
 @dataclass(kw_only=True, frozen=True)
@@ -45,17 +53,40 @@ class StreamsBase:
     await self.market_client.__aexit__(exc_type, exc_value, traceback)
 
 
+@dataclass(kw_only=True, frozen=True)
+class FuturesStreamsBase:
+  """The public and private sockets `FuturesStreams` composes."""
+
+  private_client: KrakenSocketClient
+  market_client: KrakenSocketClient
+
+  @classmethod
+  def new(
+    cls, client: KrakenSocketClient, *, futures_market_client: KrakenSocketClient
+  ) -> Self:
+    """Build from the sockets `KrakenBase.new` constructs.
+
+    Args:
+      client: The private socket.
+      futures_market_client: The public socket.
+    """
+    return cls(private_client=client, market_client=futures_market_client)
+
+
 @dataclass(kw_only=True)
 class KrakenBase:
   """Build and own the transports backing every Kraken namespace.
 
-  Spot private streams and WebSocket trading share the authenticated socket.
+  Private streams and WebSocket trading share one authenticated socket for Spot and one
+  for derivatives, both with the Spot credentials.
   Spot, public Futures and Charts share an HTTP pool; only Spot uses credentials.
   """
 
   spot_client: HttpRpcClient
   market_client: KrakenSocketClient
   private_client: KrakenSocketClient
+  futures_market_client: KrakenSocketClient
+  futures_private_client: KrakenSocketClient
   futures_client: FuturesHttpClient = field(default_factory=FuturesHttpClient)
   charts_client: ChartsHttpClient = field(default_factory=ChartsHttpClient)
   _stack: AsyncExitStack | None = field(default=None, init=False, repr=False)
@@ -90,10 +121,12 @@ class KrakenBase:
       validate=validate,
     )
     market_client = KrakenSocketClient.new(SPOT_WS_URL, validate=validate)
+    token_cache = TokenCache() if credentials is not None else None
+    fetch_token = spot_client.get_ws_token if credentials is not None else None
     private_client = KrakenSocketClient.new(
       SPOT_WS_AUTH_URL,
-      token_cache=TokenCache() if credentials is not None else None,
-      fetch_token=spot_client.get_ws_token if credentials is not None else None,
+      token_cache=token_cache,
+      fetch_token=fetch_token,
       validate=validate,
     )
     return cls(
@@ -106,6 +139,16 @@ class KrakenBase:
       charts_client=ChartsHttpClient(
         base_url=futures_url, http=spot_client.http, validate=validate
       ),
+      futures_market_client=KrakenSocketClient.new(
+        FUTURES_WS_URL, connection=FuturesConnection, validate=validate
+      ),
+      futures_private_client=KrakenSocketClient.new(
+        FUTURES_WS_AUTH_URL,
+        connection=FuturesConnection,
+        token_cache=token_cache,
+        fetch_token=fetch_token,
+        validate=validate,
+      ),
     )
 
   async def __aenter__(self) -> Self:
@@ -117,6 +160,8 @@ class KrakenBase:
       await stack.enter_async_context(self.private_client)
       await stack.enter_async_context(self.futures_client)
       await stack.enter_async_context(self.charts_client)
+      await stack.enter_async_context(self.futures_market_client)
+      await stack.enter_async_context(self.futures_private_client)
       self._stack = stack.pop_all()
     return self
 

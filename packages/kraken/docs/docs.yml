@@ -7,6 +7,7 @@
 - how-to:
     - fetch-market-data.md
     - fetch-futures-market-data.md
+    - trade-derivatives-over-websocket.md
     - listen-to-streams.md
     - place-and-manage-orders.md
     - fetch-account-data.md

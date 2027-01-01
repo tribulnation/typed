@@ -1,5 +1,7 @@
 """Kraken Futures WebSocket v1: public books and the private account feeds.
 
+Kraken shuts it down on 1 March 2027. Its replacement is `Kraken.futures_streams`.
+
 One connection carries every feed. Subscriptions are acknowledged by an uncorrelated
 `subscribed` event naming the feed (and product), and private feeds carry a signed
 challenge obtained once per connection. Protocol-level pings (every 20 s by default)

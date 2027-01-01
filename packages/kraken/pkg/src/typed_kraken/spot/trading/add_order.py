@@ -46,7 +46,7 @@ class AddOrderIceberg(TypedDict):
   expiretm: NotRequired[str]
   """Expiry time for `GTD` orders, up to one month in the future: `0` for no expiration (default), an absolute unix timestamp, or `+<n>` for `<n>` seconds from now, minimum 5 (URL-encode the `+` as `%2b`)."""
   close: NotRequired[ConditionalCloseOrder | None]
-  """Conditional close order, attached to this order. Triggered by execution of the primary order in the same quantity and opposite direction, but once triggered becomes an independent order that may reduce or increase net position, not just close it."""
+  """Deprecated: Kraken retires it on 1 February 2027. Use `add_group`. Conditional close order, attached to this order. Triggered by execution of the primary order in the same quantity and opposite direction, but once triggered becomes an independent order that may reduce or increase net position, not just close it."""
   deadline: NotRequired[TimestampIso]
   """RFC3339 timestamp (e.g. `2021-04-01T00:18:45Z`) after which the matching engine should reject this order if it is still queued due to latency, minimum now()+2s, maximum now()+60s."""
   validate: NotRequired[bool]
@@ -91,7 +91,7 @@ class AddOrderLimit(TypedDict):
   expiretm: NotRequired[str]
   """Expiry time for `GTD` orders, up to one month in the future: `0` for no expiration (default), an absolute unix timestamp, or `+<n>` for `<n>` seconds from now, minimum 5 (URL-encode the `+` as `%2b`)."""
   close: NotRequired[ConditionalCloseOrder | None]
-  """Conditional close order, attached to this order. Triggered by execution of the primary order in the same quantity and opposite direction, but once triggered becomes an independent order that may reduce or increase net position, not just close it."""
+  """Deprecated: Kraken retires it on 1 February 2027. Use `add_group`. Conditional close order, attached to this order. Triggered by execution of the primary order in the same quantity and opposite direction, but once triggered becomes an independent order that may reduce or increase net position, not just close it."""
   deadline: NotRequired[TimestampIso]
   """RFC3339 timestamp (e.g. `2021-04-01T00:18:45Z`) after which the matching engine should reject this order if it is still queued due to latency, minimum now()+2s, maximum now()+60s."""
   validate: NotRequired[bool]
@@ -134,7 +134,7 @@ class AddOrderMarket(TypedDict):
   expiretm: NotRequired[str]
   """Expiry time for `GTD` orders, up to one month in the future: `0` for no expiration (default), an absolute unix timestamp, or `+<n>` for `<n>` seconds from now, minimum 5 (URL-encode the `+` as `%2b`)."""
   close: NotRequired[ConditionalCloseOrder | None]
-  """Conditional close order, attached to this order. Triggered by execution of the primary order in the same quantity and opposite direction, but once triggered becomes an independent order that may reduce or increase net position, not just close it."""
+  """Deprecated: Kraken retires it on 1 February 2027. Use `add_group`. Conditional close order, attached to this order. Triggered by execution of the primary order in the same quantity and opposite direction, but once triggered becomes an independent order that may reduce or increase net position, not just close it."""
   deadline: NotRequired[TimestampIso]
   """RFC3339 timestamp (e.g. `2021-04-01T00:18:45Z`) after which the matching engine should reject this order if it is still queued due to latency, minimum now()+2s, maximum now()+60s."""
   validate: NotRequired[bool]
@@ -175,7 +175,7 @@ class AddOrderSettlePosition(TypedDict):
   expiretm: NotRequired[str]
   """Expiry time for `GTD` orders, up to one month in the future: `0` for no expiration (default), an absolute unix timestamp, or `+<n>` for `<n>` seconds from now, minimum 5 (URL-encode the `+` as `%2b`)."""
   close: NotRequired[ConditionalCloseOrder | None]
-  """Conditional close order, attached to this order. Triggered by execution of the primary order in the same quantity and opposite direction, but once triggered becomes an independent order that may reduce or increase net position, not just close it."""
+  """Deprecated: Kraken retires it on 1 February 2027. Use `add_group`. Conditional close order, attached to this order. Triggered by execution of the primary order in the same quantity and opposite direction, but once triggered becomes an independent order that may reduce or increase net position, not just close it."""
   deadline: NotRequired[TimestampIso]
   """RFC3339 timestamp (e.g. `2021-04-01T00:18:45Z`) after which the matching engine should reject this order if it is still queued due to latency, minimum now()+2s, maximum now()+60s."""
   validate: NotRequired[bool]
@@ -216,7 +216,7 @@ class AddOrderStopLoss(TypedDict):
   expiretm: NotRequired[str]
   """Expiry time for `GTD` orders, up to one month in the future: `0` for no expiration (default), an absolute unix timestamp, or `+<n>` for `<n>` seconds from now, minimum 5 (URL-encode the `+` as `%2b`)."""
   close: NotRequired[ConditionalCloseOrder | None]
-  """Conditional close order, attached to this order. Triggered by execution of the primary order in the same quantity and opposite direction, but once triggered becomes an independent order that may reduce or increase net position, not just close it."""
+  """Deprecated: Kraken retires it on 1 February 2027. Use `add_group`. Conditional close order, attached to this order. Triggered by execution of the primary order in the same quantity and opposite direction, but once triggered becomes an independent order that may reduce or increase net position, not just close it."""
   deadline: NotRequired[TimestampIso]
   """RFC3339 timestamp (e.g. `2021-04-01T00:18:45Z`) after which the matching engine should reject this order if it is still queued due to latency, minimum now()+2s, maximum now()+60s."""
   validate: NotRequired[bool]
@@ -261,7 +261,7 @@ class AddOrderStopLossLimit(TypedDict):
   expiretm: NotRequired[str]
   """Expiry time for `GTD` orders, up to one month in the future: `0` for no expiration (default), an absolute unix timestamp, or `+<n>` for `<n>` seconds from now, minimum 5 (URL-encode the `+` as `%2b`)."""
   close: NotRequired[ConditionalCloseOrder | None]
-  """Conditional close order, attached to this order. Triggered by execution of the primary order in the same quantity and opposite direction, but once triggered becomes an independent order that may reduce or increase net position, not just close it."""
+  """Deprecated: Kraken retires it on 1 February 2027. Use `add_group`. Conditional close order, attached to this order. Triggered by execution of the primary order in the same quantity and opposite direction, but once triggered becomes an independent order that may reduce or increase net position, not just close it."""
   deadline: NotRequired[TimestampIso]
   """RFC3339 timestamp (e.g. `2021-04-01T00:18:45Z`) after which the matching engine should reject this order if it is still queued due to latency, minimum now()+2s, maximum now()+60s."""
   validate: NotRequired[bool]
@@ -308,7 +308,7 @@ class AddOrderTakeProfit(TypedDict):
   expiretm: NotRequired[str]
   """Expiry time for `GTD` orders, up to one month in the future: `0` for no expiration (default), an absolute unix timestamp, or `+<n>` for `<n>` seconds from now, minimum 5 (URL-encode the `+` as `%2b`)."""
   close: NotRequired[ConditionalCloseOrder | None]
-  """Conditional close order, attached to this order. Triggered by execution of the primary order in the same quantity and opposite direction, but once triggered becomes an independent order that may reduce or increase net position, not just close it."""
+  """Deprecated: Kraken retires it on 1 February 2027. Use `add_group`. Conditional close order, attached to this order. Triggered by execution of the primary order in the same quantity and opposite direction, but once triggered becomes an independent order that may reduce or increase net position, not just close it."""
   deadline: NotRequired[TimestampIso]
   """RFC3339 timestamp (e.g. `2021-04-01T00:18:45Z`) after which the matching engine should reject this order if it is still queued due to latency, minimum now()+2s, maximum now()+60s."""
   validate: NotRequired[bool]
@@ -353,7 +353,7 @@ class AddOrderTakeProfitLimit(TypedDict):
   expiretm: NotRequired[str]
   """Expiry time for `GTD` orders, up to one month in the future: `0` for no expiration (default), an absolute unix timestamp, or `+<n>` for `<n>` seconds from now, minimum 5 (URL-encode the `+` as `%2b`)."""
   close: NotRequired[ConditionalCloseOrder | None]
-  """Conditional close order, attached to this order. Triggered by execution of the primary order in the same quantity and opposite direction, but once triggered becomes an independent order that may reduce or increase net position, not just close it."""
+  """Deprecated: Kraken retires it on 1 February 2027. Use `add_group`. Conditional close order, attached to this order. Triggered by execution of the primary order in the same quantity and opposite direction, but once triggered becomes an independent order that may reduce or increase net position, not just close it."""
   deadline: NotRequired[TimestampIso]
   """RFC3339 timestamp (e.g. `2021-04-01T00:18:45Z`) after which the matching engine should reject this order if it is still queued due to latency, minimum now()+2s, maximum now()+60s."""
   validate: NotRequired[bool]
@@ -400,7 +400,7 @@ class AddOrderTrailingStop(TypedDict):
   expiretm: NotRequired[str]
   """Expiry time for `GTD` orders, up to one month in the future: `0` for no expiration (default), an absolute unix timestamp, or `+<n>` for `<n>` seconds from now, minimum 5 (URL-encode the `+` as `%2b`)."""
   close: NotRequired[ConditionalCloseOrder | None]
-  """Conditional close order, attached to this order. Triggered by execution of the primary order in the same quantity and opposite direction, but once triggered becomes an independent order that may reduce or increase net position, not just close it."""
+  """Deprecated: Kraken retires it on 1 February 2027. Use `add_group`. Conditional close order, attached to this order. Triggered by execution of the primary order in the same quantity and opposite direction, but once triggered becomes an independent order that may reduce or increase net position, not just close it."""
   deadline: NotRequired[TimestampIso]
   """RFC3339 timestamp (e.g. `2021-04-01T00:18:45Z`) after which the matching engine should reject this order if it is still queued due to latency, minimum now()+2s, maximum now()+60s."""
   validate: NotRequired[bool]
@@ -445,7 +445,7 @@ class AddOrderTrailingStopLimit(TypedDict):
   expiretm: NotRequired[str]
   """Expiry time for `GTD` orders, up to one month in the future: `0` for no expiration (default), an absolute unix timestamp, or `+<n>` for `<n>` seconds from now, minimum 5 (URL-encode the `+` as `%2b`)."""
   close: NotRequired[ConditionalCloseOrder | None]
-  """Conditional close order, attached to this order. Triggered by execution of the primary order in the same quantity and opposite direction, but once triggered becomes an independent order that may reduce or increase net position, not just close it."""
+  """Deprecated: Kraken retires it on 1 February 2027. Use `add_group`. Conditional close order, attached to this order. Triggered by execution of the primary order in the same quantity and opposite direction, but once triggered becomes an independent order that may reduce or increase net position, not just close it."""
   deadline: NotRequired[TimestampIso]
   """RFC3339 timestamp (e.g. `2021-04-01T00:18:45Z`) after which the matching engine should reject this order if it is still queued due to latency, minimum now()+2s, maximum now()+60s."""
   validate: NotRequired[bool]

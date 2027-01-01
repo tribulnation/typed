@@ -2,6 +2,8 @@
 from functools import cached_property
 from .charts import Charts
 from .futures import Futures
+from .futures_streams import FuturesStreams
+from .futures_trading_ws import FuturesTradingWs
 from .spot import Spot
 from .streams import Streams
 from .trading_ws import TradingWs
@@ -9,7 +11,7 @@ from typed_kraken.core.base import KrakenBase
 
 
 class Kraken(KrakenBase):
-  """Kraken Spot REST and WebSocket v2, plus credential-free public Futures REST and Charts. Spot private subscriptions and WebSocket trading share one authenticated client. Futures and Charts provide public market data through separate HTTP transports.
+  """Kraken Spot REST and WebSocket v2, the unified WebSocket for derivatives, plus credential-free public Futures REST and Charts. One pair of credentials serves Spot and both WebSockets: private subscriptions and trading share one authenticated client for Spot and one for derivatives. Futures and Charts provide public market data through separate HTTP transports.
 
   References:
     - [Upstream docs](https://docs.kraken.com/api-reference/)
@@ -32,6 +34,28 @@ class Kraken(KrakenBase):
       - [Upstream docs](https://docs.kraken.com/api-reference/market-data/get-tickers)
     """
     return Futures(client=self.futures_client)
+
+  @cached_property
+  def futures_streams(self) -> FuturesStreams:
+    """Kraken's unified WebSocket for derivatives: public market data channels, and
+    authenticated account channels on a second, token-authenticated URL.
+
+    References:
+      - [Upstream docs](https://docs.kraken.com/exchange/api-reference/unified-websocket)
+    """
+    return FuturesStreams.new(
+      self.futures_private_client, futures_market_client=self.futures_market_client
+    )
+
+  @cached_property
+  def futures_trading_ws(self) -> FuturesTradingWs:
+    """Derivatives order entry over the private, token-authenticated unified WebSocket:
+    add, amend and cancel orders, alone or in batches, cancel all, and the dead man's switch.
+
+    References:
+      - [Upstream docs](https://docs.kraken.com/exchange/api-reference/unified-websocket)
+    """
+    return FuturesTradingWs(client=self.futures_private_client)
 
   @cached_property
   def spot(self) -> Spot:

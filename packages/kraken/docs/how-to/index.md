@@ -10,3 +10,4 @@ Task-focused guides for the most common Kraken market data and Spot account work
 - [Deposits & Withdrawals](deposits-and-withdrawals.md) -- funding methods, addresses, and transfers
 
 - [Fetch Futures Market Data](fetch-futures-market-data.md) -- instruments, tickers, funding rates, and chart candles
+- [Trade Derivatives Over WebSocket](trade-derivatives-over-websocket.md) -- live books, fills, positions and orders

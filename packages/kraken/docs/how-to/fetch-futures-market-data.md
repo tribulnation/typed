@@ -55,5 +55,5 @@ resolution. `more_candles` indicates additional rows in the requested range. The
 currently no automatic chart pager. An omitted count returned 2000 rows in live checks;
 the maximum accepted count has not been established.
 
-This surface covers public market data. Futures trading and Futures WebSocket feeds
-are outside its current scope.
+For live market data and trading, see
+[Trade Derivatives Over WebSocket](trade-derivatives-over-websocket.md).

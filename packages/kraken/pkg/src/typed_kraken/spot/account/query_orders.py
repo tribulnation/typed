@@ -139,6 +139,14 @@ class ClosedOrder(TypedDict):
   """Unix timestamp of when the order was closed."""
   reason: NotRequired[str | None]
   """Additional info on status (if any)."""
+  group_id: NotRequired[str]
+  """Identifier of the group of the order. Only for orders of a group."""
+  group_type: NotRequired[Literal['oco', 'oto', 'bracket', 'unknown']]
+  """Kind of group: `oco` (One Cancels the Other), `oto` (One Triggers the Other) or `bracket` (an entry order with two exits). `unknown` is a kind that this version of the API does not know. Only for orders of a group."""
+  group_role: NotRequired[
+    Literal['primary', 'template', 'secondary', 'child', 'unknown']
+  ]
+  """Role in the group: `primary` (the entry order), `template` (an exit that waits for the entry to fill, not in the book yet), `secondary` (an exit in the book) or `child` (an order of an `oco` group). `unknown` is a role that this version of the API does not know. Only for orders of a group."""
 
 
 class OpenOrder(TypedDict):
@@ -187,6 +195,14 @@ class OpenOrder(TypedDict):
   """Comma-delimited list of order flags: `post`, `fcib`, `fciq`, `nompp` (deprecated), `viqc`."""
   trades: NotRequired[list[str]]
   """List of trade IDs related to the order (if trades info requested and data available)."""
+  group_id: NotRequired[str]
+  """Identifier of the group of the order. Only for orders of a group."""
+  group_type: NotRequired[Literal['oco', 'oto', 'bracket', 'unknown']]
+  """Kind of group: `oco` (One Cancels the Other), `oto` (One Triggers the Other) or `bracket` (an entry order with two exits). `unknown` is a kind that this version of the API does not know. Only for orders of a group."""
+  group_role: NotRequired[
+    Literal['primary', 'template', 'secondary', 'child', 'unknown']
+  ]
+  """Role in the group: `primary` (the entry order), `template` (an exit that waits for the entry to fill, not in the book yet), `secondary` (an exit in the book) or `child` (an order of an `oco` group). `unknown` is a role that this version of the API does not know. Only for orders of a group."""
 
 
 QueriedOrders = dict[str, OpenOrder | ClosedOrder]

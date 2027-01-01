@@ -97,6 +97,14 @@ class OpenOrder(TypedDict):
   """Comma-delimited list of order flags: `post` (post-only, available when ordertype = limit), `fcib` (prefer fee in base currency, default if selling), `fciq` (prefer fee in quote currency, default if buying, mutually exclusive with `fcib`), `nompp` (deprecated -- accepted but ignored), `viqc` (order volume expressed in quote currency; buy market orders only, not available on margin orders)."""
   trades: NotRequired[list[str]]
   """List of trade IDs related to the order (if trades info requested and data available)."""
+  group_id: NotRequired[str]
+  """Identifier of the group of the order. Only for orders of a group."""
+  group_type: NotRequired[Literal['oco', 'oto', 'bracket', 'unknown']]
+  """Kind of group: `oco` (One Cancels the Other), `oto` (One Triggers the Other) or `bracket` (an entry order with two exits). `unknown` is a kind that this version of the API does not know. Only for orders of a group."""
+  group_role: NotRequired[
+    Literal['primary', 'template', 'secondary', 'child', 'unknown']
+  ]
+  """Role in the group: `primary` (the entry order), `template` (an exit that waits for the entry to fill, not in the book yet), `secondary` (an exit in the book) or `child` (an order of an `oco` group). `unknown` is a role that this version of the API does not know. Only for orders of a group."""
 
 
 class OpenOrders(TypedDict):

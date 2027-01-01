@@ -2,7 +2,8 @@
 """Shapes shared by several endpoints of this client."""
 
 from typing_extensions import Literal, NotRequired, TypedDict
-from typed_kraken.core import TimestampIso
+from typed_kraken.core import JsonDecimal, TimestampIso
+from typed_core.decimals import PlainDecimal
 
 
 class ConditionalCloseOrder(TypedDict):
@@ -27,6 +28,95 @@ class ConditionalCloseOrder(TypedDict):
   """Conditional close order secondary price."""
 
 
+class FuturesBookLevel(TypedDict):
+  """One price level."""
+
+  price: JsonDecimal
+  """Price of the level."""
+  qty: JsonDecimal
+  """Total quantity at the level; `0` removes it."""
+
+
+class FuturesConditionalClose(TypedDict):
+  """Template of the close order created on each fill of the primary order (One-Triggers-Other), with the executed quantity and the opposite side. Kraken retires it for Spot on 1 February 2027."""
+
+  order_type: NotRequired[
+    Literal[
+      'limit',
+      'stop-loss',
+      'stop-loss-limit',
+      'take-profit',
+      'take-profit-limit',
+      'trailing-stop',
+      'trailing-stop-limit',
+    ]
+  ]
+  """Order type of the close order."""
+  limit_price: NotRequired[JsonDecimal]
+  """Limit price of the close order. Required for `limit`, `stop-loss-limit` and `take-profit-limit`. For `trailing-stop-limit` it is an offset from the trigger price."""
+  limit_price_type: NotRequired[Literal['static']]
+  """Units of `limit_price`. Only for `trailing-stop-limit`. Only `static`, a price, is supported for derivatives."""
+  trigger_price: NotRequired[JsonDecimal]
+  """Trigger price of the close order. For `trailing-stop` and `trailing-stop-limit` it is the distance from the peak, always positive."""
+  trigger_price_type: NotRequired[Literal['static']]
+  """Units of `trigger_price`. Only `static`, a price, is supported for derivatives."""
+
+
+class FuturesContingentOrder(TypedDict):
+  """Template of the closing orders created when this order fills."""
+
+  order_type: NotRequired[
+    Literal[
+      'limit',
+      'stop-loss',
+      'stop-loss-limit',
+      'take-profit',
+      'take-profit-limit',
+      'trailing-stop',
+      'trailing-stop-limit',
+    ]
+  ]
+  """Type of the closing orders."""
+  trigger_price: NotRequired[JsonDecimal]
+  """Trigger price, in the units of `trigger_price_type`."""
+  trigger_price_type: NotRequired[Literal['static', 'pct', 'quote']]
+  """Units of the trigger price."""
+  limit_price: NotRequired[JsonDecimal]
+  """Limit price, in the units of `limit_price_type`."""
+  limit_price_type: NotRequired[Literal['static', 'pct', 'quote']]
+  """Units of the limit price."""
+
+
+class FuturesExecutionFee(TypedDict):
+  """A fee paid on a fill."""
+
+  asset: str
+  """Fee currency: the settlement currency of the contract."""
+  qty: JsonDecimal
+  """Amount of the fee. Negative for a rebate."""
+
+
+class FuturesExecutionTriggers(TypedDict):
+  """Price trigger of the order, and its state."""
+
+  reference: NotRequired[Literal['index', 'last']]
+  """Price followed by the trigger."""
+  price: NotRequired[JsonDecimal]
+  """Trigger price, in the units of `price_type`."""
+  price_type: NotRequired[Literal['static', 'pct', 'quote']]
+  """Units of the trigger price: a price, a percentage offset or an offset in quote currency."""
+  actual_price: NotRequired[JsonDecimal]
+  """Current effective trigger price."""
+  peak_price: NotRequired[JsonDecimal]
+  """Peak or trough price of a trailing stop."""
+  last_price: NotRequired[JsonDecimal]
+  """Last price that activated the trigger."""
+  status: NotRequired[Literal['triggered', 'untriggered']]
+  """Whether the trigger has been activated."""
+  timestamp: NotRequired[TimestampIso]
+  """Time of the activation."""
+
+
 class FuturesIndexTicker(TypedDict):
   symbol: str
   """The symbol of the index."""
@@ -34,6 +124,34 @@ class FuturesIndexTicker(TypedDict):
   """The last calculated value."""
   lastTime: NotRequired[TimestampIso]
   """The date and time at which `last` was observed."""
+
+
+class FuturesLevel3Order(TypedDict):
+  """An order resting in the book."""
+
+  order_id: str
+  """Identifier of the order."""
+  limit_price: JsonDecimal
+  """Limit price."""
+  order_qty: JsonDecimal
+  """Visible quantity still to fill."""
+  timestamp: TimestampIso
+  """Time the order was inserted or amended."""
+
+
+class FuturesLevel3OrderEvent(TypedDict):
+  """A change of one order of the book."""
+
+  event: Literal['add', 'modify', 'delete']
+  """What happened to the order: it entered the subscribed depth, its quantity changed, or it left the book."""
+  order_id: str
+  """Identifier of the order."""
+  limit_price: JsonDecimal
+  """Limit price."""
+  order_qty: JsonDecimal
+  """Visible quantity still to fill."""
+  timestamp: TimestampIso
+  """Time the order was inserted, amended or, for a `delete`, possibly removed."""
 
 
 class FuturesMarginLevel(TypedDict):
@@ -77,6 +195,213 @@ class FuturesOptionGreeks(TypedDict):
   """Option rho."""
 
 
+class FuturesOrderTriggers(TypedDict):
+  """Trigger price conditions."""
+
+  reference: NotRequired[Literal['index', 'last']]
+  """Reference price to track: `index` (the index price of the broader market; `last` is used while the index feed is unavailable) or `last` (the last traded price)."""
+  price: JsonDecimal
+  """Price at which the order triggers."""
+  price_type: NotRequired[Literal['static']]
+  """Units of `price`. Only `static`, a price, is supported for derivatives."""
+
+
+class FuturesPosition(TypedDict):
+  """An open futures position."""
+
+  tradeable: str
+  """Symbol of the futures contract, e.g. `PF_XBTUSD`."""
+  size: JsonDecimal
+  """Size of the position, negative if short. Zero if it has been closed."""
+  entry_price: JsonDecimal
+  """Average entry price."""
+  fill_time: NotRequired[TimestampIso]
+  """Time the position was opened. Missing if unknown."""
+
+
+class FuturesTrailingTriggers(TypedDict):
+  """Trigger price conditions."""
+
+  reference: NotRequired[Literal['index', 'last']]
+  """Reference price to track: `index` (the index price of the broader market; `last` is used while the index feed is unavailable) or `last` (the last traded price)."""
+  price: JsonDecimal
+  """Distance the price must revert from its peak to trigger the order. Always positive."""
+  price_type: NotRequired[Literal['static']]
+  """Units of `price`. Only `static`, a price, is supported for derivatives."""
+
+
+class GroupIcebergEntry(TypedDict):
+  """An iceberg order that opens a group."""
+
+  order_type: Literal['iceberg']
+  """The execution model of the order."""
+  side: Literal['buy', 'sell']
+  """Side of the order."""
+  order_qty: JsonDecimal
+  """Order quantity in terms of the base asset, the same for every order of the group."""
+  symbol: str
+  """Currency pair, such as `BTC/USD`, the same for every order of the group."""
+  limit_price: JsonDecimal
+  """Limit price."""
+  display_qty: JsonDecimal
+  """Quantity shown in the book, at least 1/15 of `order_qty`."""
+  time_in_force: NotRequired[Literal['gtc', 'gtd']]
+  """How long the order remains in effect: `gtc` (Good Till Canceled) or `gtd` (Good Till Date, until `expire_time`)."""
+  expire_time: NotRequired[TimestampIso]
+  """When a `gtd` order expires, the same for every `gtd` order of the group."""
+  margin: NotRequired[bool]
+  """Funds the order on margin, at the maximum leverage of the pair. The same for every order of the group."""
+  post_only: NotRequired[bool]
+  """Cancels the order if it would take liquidity on arrival."""
+  reduce_only: NotRequired[bool]
+  """Reduces an existing margin position without opening an opposite one."""
+  fee_preference: NotRequired[Literal['base', 'quote']]
+  """Currency of the fee. By default, `quote` for a buy and `base` for a sell."""
+  deadline: NotRequired[TimestampIso]
+  """The engine will not match the order after this time, 500 milliseconds to 60 seconds from now (default 5 seconds)."""
+  sender_sub_id: NotRequired[str]
+  """Sub-account or trader identifier for Self Trade Prevention, for institutional accounts."""
+  cl_ord_id: NotRequired[str]
+  """Client order identifier, different for each order of the group: a UUID, with or without dashes, or free text up to 18 ASCII characters."""
+
+
+class GroupLimitEntry(TypedDict):
+  """A limit order that opens a group."""
+
+  order_type: Literal['limit']
+  """The execution model of the order."""
+  side: Literal['buy', 'sell']
+  """Side of the order."""
+  order_qty: JsonDecimal
+  """Order quantity in terms of the base asset, the same for every order of the group."""
+  symbol: str
+  """Currency pair, such as `BTC/USD`, the same for every order of the group."""
+  limit_price: JsonDecimal
+  """Limit price."""
+  time_in_force: NotRequired[Literal['gtc', 'gtd', 'fok']]
+  """How long the order remains in effect: `gtc` (Good Till Canceled), `gtd` (Good Till Date, until `expire_time`) or `fok` (Fill Or Kill)."""
+  expire_time: NotRequired[TimestampIso]
+  """When a `gtd` order expires, the same for every `gtd` order of the group."""
+  margin: NotRequired[bool]
+  """Funds the order on margin, at the maximum leverage of the pair. The same for every order of the group."""
+  post_only: NotRequired[bool]
+  """Cancels the order if it would take liquidity on arrival."""
+  reduce_only: NotRequired[bool]
+  """Reduces an existing margin position without opening an opposite one."""
+  fee_preference: NotRequired[Literal['base', 'quote']]
+  """Currency of the fee. By default, `quote` for a buy and `base` for a sell."""
+  deadline: NotRequired[TimestampIso]
+  """The engine will not match the order after this time, 500 milliseconds to 60 seconds from now (default 5 seconds)."""
+  sender_sub_id: NotRequired[str]
+  """Sub-account or trader identifier for Self Trade Prevention, for institutional accounts."""
+  cl_ord_id: NotRequired[str]
+  """Client order identifier, different for each order of the group: a UUID, with or without dashes, or free text up to 18 ASCII characters."""
+
+
+class GroupLimitOrder(TypedDict):
+  """A limit order that is an exit, or one of two alternatives, in a group."""
+
+  order_type: Literal['limit']
+  """The execution model of the order."""
+  side: Literal['buy', 'sell']
+  """Side of the order."""
+  order_qty: JsonDecimal
+  """Order quantity in terms of the base asset, the same for every order of the group."""
+  symbol: str
+  """Currency pair, such as `BTC/USD`, the same for every order of the group."""
+  limit_price: JsonDecimal
+  """Limit price."""
+  time_in_force: NotRequired[Literal['gtc', 'gtd', 'fok']]
+  """How long the order remains in effect: `gtc` (Good Till Canceled), `gtd` (Good Till Date, until `expire_time`) or `fok` (Fill Or Kill)."""
+  expire_time: NotRequired[TimestampIso]
+  """When a `gtd` order expires, the same for every `gtd` order of the group."""
+  margin: NotRequired[bool]
+  """Funds the order on margin, at the maximum leverage of the pair. The same for every order of the group."""
+  reduce_only: NotRequired[bool]
+  """Reduces an existing margin position without opening an opposite one."""
+  fee_preference: NotRequired[Literal['base', 'quote']]
+  """Currency of the fee. By default, `quote` for a buy and `base` for a sell."""
+  deadline: NotRequired[TimestampIso]
+  """The engine will not match the order after this time, 500 milliseconds to 60 seconds from now (default 5 seconds)."""
+  sender_sub_id: NotRequired[str]
+  """Sub-account or trader identifier for Self Trade Prevention, for institutional accounts."""
+  cl_ord_id: NotRequired[str]
+  """Client order identifier, different for each order of the group: a UUID, with or without dashes, or free text up to 18 ASCII characters."""
+
+
+class GroupMarketEntry(TypedDict):
+  """A market order that opens a group."""
+
+  order_type: Literal['market']
+  """The execution model of the order."""
+  side: Literal['buy', 'sell']
+  """Side of the order."""
+  order_qty: JsonDecimal
+  """Order quantity in terms of the base asset, the same for every order of the group."""
+  symbol: str
+  """Currency pair, such as `BTC/USD`, the same for every order of the group."""
+  time_in_force: NotRequired[Literal['gtc', 'gtd']]
+  """How long the order remains in effect: `gtc` (Good Till Canceled) or `gtd` (Good Till Date, until `expire_time`)."""
+  expire_time: NotRequired[TimestampIso]
+  """When a `gtd` order expires, the same for every `gtd` order of the group."""
+  margin: NotRequired[bool]
+  """Funds the order on margin, at the maximum leverage of the pair. The same for every order of the group."""
+  reduce_only: NotRequired[bool]
+  """Reduces an existing margin position without opening an opposite one."""
+  fee_preference: NotRequired[Literal['base', 'quote']]
+  """Currency of the fee. By default, `quote` for a buy and `base` for a sell."""
+  deadline: NotRequired[TimestampIso]
+  """The engine will not match the order after this time, 500 milliseconds to 60 seconds from now (default 5 seconds)."""
+  sender_sub_id: NotRequired[str]
+  """Sub-account or trader identifier for Self Trade Prevention, for institutional accounts."""
+  cl_ord_id: NotRequired[str]
+  """Client order identifier, different for each order of the group: a UUID, with or without dashes, or free text up to 18 ASCII characters."""
+
+
+class GroupOrderTriggers(TypedDict):
+  """Trigger price conditions of an order in a group."""
+
+  reference: NotRequired[Literal['index', 'last']]
+  """Price to track: `index` (the index price of the broader market, on pairs that have one) or `last` (the last traded price)."""
+  price: JsonDecimal
+  """Price at which the order triggers."""
+  price_type: NotRequired[Literal['static']]
+  """Units of `price`. Only `static`, a price, is accepted in a group."""
+
+
+class GroupTrailingTriggers(TypedDict):
+  """Trigger price conditions of a trailing order in a group."""
+
+  reference: NotRequired[Literal['index', 'last']]
+  """Price to track: `index` (the index price of the broader market, on pairs that have one) or `last` (the last traded price)."""
+  price: JsonDecimal
+  """Reversion from the peak price that triggers the order, always positive."""
+  price_type: Literal['pct', 'quote']
+  """Units of `price`: `pct`, a percentage, or `quote`, an amount of the quote currency."""
+
+
+class LegPrice(TypedDict):
+  """Price of one leg."""
+
+  symbol: str
+  """Symbol of the contract."""
+  price: JsonDecimal
+  """Price of the leg."""
+
+
+class OptionPosition(TypedDict):
+  """An open options position."""
+
+  tradeable: str
+  """Symbol of the options contract."""
+  size: JsonDecimal
+  """Size of the position, negative if short. Zero if it has been closed."""
+  entry_price: JsonDecimal
+  """Average entry price."""
+  fill_time: NotRequired[TimestampIso]
+  """Time the position was opened. Missing if unknown."""
+
+
 class OrderTriggers(TypedDict):
   """Trigger price conditions for triggered order types."""
 
@@ -86,6 +411,259 @@ class OrderTriggers(TypedDict):
   """Amount for the trigger price -- static or relative, per `price_type`. E.g. 29000.5 with `price_type=static` triggers at that price; 5 with `pct` triggers when price rises 5%; -150 with `quote` triggers when price drops 150 quote-currency units. For `trailing-stop`/`trailing-stop-limit`, represents the reversion from the peak price and is always positive."""
   price_type: NotRequired[Literal['static', 'pct', 'quote']]
   """Units for `price`: `static` (a static market price), `pct` (a percentage offset from the reference price), or `quote` (a notional offset in the quote currency)."""
+
+
+class RequestLeg(TypedDict):
+  """One contract of the request."""
+
+  symbol: str
+  """Symbol of the contract, e.g. `OF_XBTUSD_261225_80000_C`."""
+  size: JsonDecimal
+  """Size of the leg."""
+
+
+class RestGroupIcebergEntry(TypedDict):
+  """An iceberg order that opens a group."""
+
+  ordertype: Literal['iceberg']
+  """The execution model of the order."""
+  type: Literal['buy', 'sell']
+  """Order direction."""
+  volume: PlainDecimal | str
+  """Order quantity in terms of the base asset, the same for every order of the group."""
+  pair: str
+  """Asset pair `id` or `altname`, the same for every order of the group."""
+  asset_class: NotRequired[Literal['tokenized_asset']]
+  """Required for non-crypto pairs, such as xStocks."""
+  price: PlainDecimal | str
+  """Limit price."""
+  displayvol: PlainDecimal | str
+  """Quantity shown in the book, at least 1/15 of `volume`."""
+  timeinforce: NotRequired[Literal['GTC', 'GTD']]
+  """How long the order remains in the book: `GTC` (until cancelled) or `GTD` (until `expiretm`)."""
+  expiretm: NotRequired[str]
+  """When a `GTD` order expires, the same for every `GTD` order of the group: a unix timestamp, or `+<n>` for `<n>` seconds from now."""
+  leverage: NotRequired[str]
+  """Amount of leverage. Either every order of the group has it, or none."""
+  reduce_only: NotRequired[bool]
+  """Reduces an existing margin position without opening an opposite one."""
+  oflags: NotRequired[str]
+  """Comma-delimited order flags: `fcib` (fee in the base currency, the default for a sell) or `fciq` (fee in the quote currency, the default for a buy)."""
+  cl_ord_id: NotRequired[str]
+  """Client order identifier, different for each order of the group: a UUID, with or without dashes, or free text up to 18 ASCII characters."""
+
+
+class RestGroupLimitEntry(TypedDict):
+  """A limit order that opens a group."""
+
+  ordertype: Literal['limit']
+  """The execution model of the order."""
+  type: Literal['buy', 'sell']
+  """Order direction."""
+  volume: PlainDecimal | str
+  """Order quantity in terms of the base asset, the same for every order of the group."""
+  pair: str
+  """Asset pair `id` or `altname`, the same for every order of the group."""
+  asset_class: NotRequired[Literal['tokenized_asset']]
+  """Required for non-crypto pairs, such as xStocks."""
+  price: PlainDecimal | str
+  """Limit price."""
+  timeinforce: NotRequired[Literal['GTC', 'GTD', 'FOK']]
+  """How long the order remains in the book: `GTC` (until cancelled), `GTD` (until `expiretm`) or `FOK` (Fill Or Kill)."""
+  expiretm: NotRequired[str]
+  """When a `GTD` order expires, the same for every `GTD` order of the group: a unix timestamp, or `+<n>` for `<n>` seconds from now."""
+  leverage: NotRequired[str]
+  """Amount of leverage. Either every order of the group has it, or none."""
+  reduce_only: NotRequired[bool]
+  """Reduces an existing margin position without opening an opposite one."""
+  oflags: NotRequired[str]
+  """Comma-delimited order flags: `post` (post-only), `fcib` (fee in the base currency, the default for a sell) or `fciq` (fee in the quote currency, the default for a buy)."""
+  cl_ord_id: NotRequired[str]
+  """Client order identifier, different for each order of the group: a UUID, with or without dashes, or free text up to 18 ASCII characters."""
+
+
+class RestGroupLimitOrder(TypedDict):
+  """A limit order that is an exit, or one of two alternatives, in a group."""
+
+  ordertype: Literal['limit']
+  """The execution model of the order."""
+  type: Literal['buy', 'sell']
+  """Order direction."""
+  volume: PlainDecimal | str
+  """Order quantity in terms of the base asset, the same for every order of the group."""
+  pair: str
+  """Asset pair `id` or `altname`, the same for every order of the group."""
+  asset_class: NotRequired[Literal['tokenized_asset']]
+  """Required for non-crypto pairs, such as xStocks."""
+  price: PlainDecimal | str
+  """Limit price."""
+  timeinforce: NotRequired[Literal['GTC', 'GTD', 'FOK']]
+  """How long the order remains in the book: `GTC` (until cancelled), `GTD` (until `expiretm`) or `FOK` (Fill Or Kill)."""
+  expiretm: NotRequired[str]
+  """When a `GTD` order expires, the same for every `GTD` order of the group: a unix timestamp, or `+<n>` for `<n>` seconds from now."""
+  leverage: NotRequired[str]
+  """Amount of leverage. Either every order of the group has it, or none."""
+  reduce_only: NotRequired[bool]
+  """Reduces an existing margin position without opening an opposite one."""
+  oflags: NotRequired[str]
+  """Comma-delimited order flags: `fcib` (fee in the base currency, the default for a sell) or `fciq` (fee in the quote currency, the default for a buy)."""
+  cl_ord_id: NotRequired[str]
+  """Client order identifier, different for each order of the group: a UUID, with or without dashes, or free text up to 18 ASCII characters."""
+
+
+class RestGroupMarketEntry(TypedDict):
+  """A market order that opens a group."""
+
+  ordertype: Literal['market']
+  """The execution model of the order."""
+  type: Literal['buy', 'sell']
+  """Order direction."""
+  volume: PlainDecimal | str
+  """Order quantity in terms of the base asset, the same for every order of the group."""
+  pair: str
+  """Asset pair `id` or `altname`, the same for every order of the group."""
+  asset_class: NotRequired[Literal['tokenized_asset']]
+  """Required for non-crypto pairs, such as xStocks."""
+  timeinforce: NotRequired[Literal['GTC', 'GTD']]
+  """How long the order remains in the book: `GTC` (until cancelled) or `GTD` (until `expiretm`)."""
+  expiretm: NotRequired[str]
+  """When a `GTD` order expires, the same for every `GTD` order of the group: a unix timestamp, or `+<n>` for `<n>` seconds from now."""
+  leverage: NotRequired[str]
+  """Amount of leverage. Either every order of the group has it, or none."""
+  reduce_only: NotRequired[bool]
+  """Reduces an existing margin position without opening an opposite one."""
+  oflags: NotRequired[str]
+  """Comma-delimited order flags: `fcib` (fee in the base currency, the default for a sell) or `fciq` (fee in the quote currency, the default for a buy)."""
+  cl_ord_id: NotRequired[str]
+  """Client order identifier, different for each order of the group: a UUID, with or without dashes, or free text up to 18 ASCII characters."""
+
+
+class RestGroupTrailingStopLimitOrder(TypedDict):
+  """A trailing stop-limit order in a group."""
+
+  ordertype: Literal['trailing-stop-limit']
+  """The execution model of the order."""
+  type: Literal['buy', 'sell']
+  """Order direction."""
+  volume: PlainDecimal | str
+  """Order quantity in terms of the base asset, the same for every order of the group."""
+  pair: str
+  """Asset pair `id` or `altname`, the same for every order of the group."""
+  asset_class: NotRequired[Literal['tokenized_asset']]
+  """Required for non-crypto pairs, such as xStocks."""
+  price: str
+  """Distance from the peak price that triggers the order: `+` and an amount of the quote currency, or a percentage with the `%` suffix, such as `+5%`."""
+  price2: str
+  """Offset of the limit price from the trigger price, with a `+` or `-` prefix and optionally the `%` suffix. `+0` equals the trigger price."""
+  trigger: NotRequired[Literal['last', 'index']]
+  """Price that triggers the order: `last` (the last traded price) or `index` (the index price of the broader market, on pairs that have one)."""
+  timeinforce: NotRequired[Literal['GTC', 'GTD']]
+  """How long the order remains in the book: `GTC` (until cancelled) or `GTD` (until `expiretm`)."""
+  expiretm: NotRequired[str]
+  """When a `GTD` order expires, the same for every `GTD` order of the group: a unix timestamp, or `+<n>` for `<n>` seconds from now."""
+  leverage: NotRequired[str]
+  """Amount of leverage. Either every order of the group has it, or none."""
+  reduce_only: NotRequired[bool]
+  """Reduces an existing margin position without opening an opposite one."""
+  oflags: NotRequired[str]
+  """Comma-delimited order flags: `fcib` (fee in the base currency, the default for a sell) or `fciq` (fee in the quote currency, the default for a buy)."""
+  cl_ord_id: NotRequired[str]
+  """Client order identifier, different for each order of the group: a UUID, with or without dashes, or free text up to 18 ASCII characters."""
+
+
+class RestGroupTrailingStopOrder(TypedDict):
+  """A trailing stop in a group: a market order once the price reverts far enough from its peak."""
+
+  ordertype: Literal['trailing-stop']
+  """The execution model of the order."""
+  type: Literal['buy', 'sell']
+  """Order direction."""
+  volume: PlainDecimal | str
+  """Order quantity in terms of the base asset, the same for every order of the group."""
+  pair: str
+  """Asset pair `id` or `altname`, the same for every order of the group."""
+  asset_class: NotRequired[Literal['tokenized_asset']]
+  """Required for non-crypto pairs, such as xStocks."""
+  price: str
+  """Distance from the peak price that triggers the order: `+` and an amount of the quote currency, or a percentage with the `%` suffix, such as `+5%`."""
+  trigger: NotRequired[Literal['last', 'index']]
+  """Price that triggers the order: `last` (the last traded price) or `index` (the index price of the broader market, on pairs that have one)."""
+  timeinforce: NotRequired[Literal['GTC', 'GTD']]
+  """How long the order remains in the book: `GTC` (until cancelled) or `GTD` (until `expiretm`)."""
+  expiretm: NotRequired[str]
+  """When a `GTD` order expires, the same for every `GTD` order of the group: a unix timestamp, or `+<n>` for `<n>` seconds from now."""
+  leverage: NotRequired[str]
+  """Amount of leverage. Either every order of the group has it, or none."""
+  reduce_only: NotRequired[bool]
+  """Reduces an existing margin position without opening an opposite one."""
+  oflags: NotRequired[str]
+  """Comma-delimited order flags: `fcib` (fee in the base currency, the default for a sell) or `fciq` (fee in the quote currency, the default for a buy)."""
+  cl_ord_id: NotRequired[str]
+  """Client order identifier, different for each order of the group: a UUID, with or without dashes, or free text up to 18 ASCII characters."""
+
+
+class RestGroupTriggeredLimitOrder(TypedDict):
+  """A stop-loss-limit or take-profit-limit order in a group."""
+
+  ordertype: Literal['stop-loss-limit', 'take-profit-limit']
+  """The execution model of the order."""
+  type: Literal['buy', 'sell']
+  """Order direction."""
+  volume: PlainDecimal | str
+  """Order quantity in terms of the base asset, the same for every order of the group."""
+  pair: str
+  """Asset pair `id` or `altname`, the same for every order of the group."""
+  asset_class: NotRequired[Literal['tokenized_asset']]
+  """Required for non-crypto pairs, such as xStocks."""
+  price: PlainDecimal | str
+  """Trigger price."""
+  price2: PlainDecimal | str
+  """Limit price once triggered."""
+  trigger: NotRequired[Literal['last', 'index']]
+  """Price that triggers the order: `last` (the last traded price) or `index` (the index price of the broader market, on pairs that have one)."""
+  timeinforce: NotRequired[Literal['GTC', 'GTD']]
+  """How long the order remains in the book: `GTC` (until cancelled) or `GTD` (until `expiretm`)."""
+  expiretm: NotRequired[str]
+  """When a `GTD` order expires, the same for every `GTD` order of the group: a unix timestamp, or `+<n>` for `<n>` seconds from now."""
+  leverage: NotRequired[str]
+  """Amount of leverage. Either every order of the group has it, or none."""
+  reduce_only: NotRequired[bool]
+  """Reduces an existing margin position without opening an opposite one."""
+  oflags: NotRequired[str]
+  """Comma-delimited order flags: `fcib` (fee in the base currency, the default for a sell) or `fciq` (fee in the quote currency, the default for a buy)."""
+  cl_ord_id: NotRequired[str]
+  """Client order identifier, different for each order of the group: a UUID, with or without dashes, or free text up to 18 ASCII characters."""
+
+
+class RestGroupTriggeredOrder(TypedDict):
+  """A stop-loss or take-profit order in a group: a market order once its trigger price is reached."""
+
+  ordertype: Literal['stop-loss', 'take-profit']
+  """The execution model of the order."""
+  type: Literal['buy', 'sell']
+  """Order direction."""
+  volume: PlainDecimal | str
+  """Order quantity in terms of the base asset, the same for every order of the group."""
+  pair: str
+  """Asset pair `id` or `altname`, the same for every order of the group."""
+  asset_class: NotRequired[Literal['tokenized_asset']]
+  """Required for non-crypto pairs, such as xStocks."""
+  price: PlainDecimal | str
+  """Trigger price."""
+  trigger: NotRequired[Literal['last', 'index']]
+  """Price that triggers the order: `last` (the last traded price) or `index` (the index price of the broader market, on pairs that have one)."""
+  timeinforce: NotRequired[Literal['GTC', 'GTD']]
+  """How long the order remains in the book: `GTC` (until cancelled) or `GTD` (until `expiretm`)."""
+  expiretm: NotRequired[str]
+  """When a `GTD` order expires, the same for every `GTD` order of the group: a unix timestamp, or `+<n>` for `<n>` seconds from now."""
+  leverage: NotRequired[str]
+  """Amount of leverage. Either every order of the group has it, or none."""
+  reduce_only: NotRequired[bool]
+  """Reduces an existing margin position without opening an opposite one."""
+  oflags: NotRequired[str]
+  """Comma-delimited order flags: `fcib` (fee in the base currency, the default for a sell) or `fciq` (fee in the quote currency, the default for a buy)."""
+  cl_ord_id: NotRequired[str]
+  """Client order identifier, different for each order of the group: a UUID, with or without dashes, or free text up to 18 ASCII characters."""
 
 
 class WsConditionalCloseOrder(TypedDict):
@@ -113,6 +691,164 @@ class WsConditionalCloseOrder(TypedDict):
   """Units for `trigger_price` on the secondary order."""
   stop_price: NotRequired[float]
   """Deprecated -- use `trigger_price`. Trigger price on the secondary close order, for triggered secondary order types."""
+
+
+class FuturesExecutionOrderEvent(TypedDict):
+  """A change of an order other than a fill."""
+
+  exec_type: Literal[
+    'new', 'iceberg_refill', 'canceled', 'expired', 'amended', 'restated', 'status'
+  ]
+  """Kind of event: `amended` by the user, `restated` by the engine, or `status` for other changes, such as a hold by Maker Protection."""
+  order_id: str
+  """Identifier of the order."""
+  symbol: str
+  """Symbol of the contract, e.g. `PF_XBTUSD`."""
+  timestamp: TimestampIso
+  """Time of the event."""
+  order_status: NotRequired[
+    Literal['new', 'partially_filled', 'filled', 'canceled', 'expired']
+  ]
+  """State of the order after the event."""
+  side: NotRequired[Literal['buy', 'sell']]
+  """Side of the order."""
+  order_type: NotRequired[
+    Literal[
+      'limit',
+      'market',
+      'iceberg',
+      'stop-loss',
+      'stop-loss-limit',
+      'take-profit',
+      'take-profit-limit',
+      'trailing-stop',
+      'trailing-stop-limit',
+      'settle-position',
+      'rfq',
+    ]
+  ]
+  """Type of the order. `rfq` marks a trade from an accepted offer on a request for quote."""
+  time_in_force: NotRequired[Literal['GTC', 'GTD', 'IOC', 'FOK']]
+  """How long the order remains in effect."""
+  order_qty: NotRequired[JsonDecimal]
+  """Quantity of the order."""
+  cum_qty: NotRequired[JsonDecimal]
+  """Quantity filled so far."""
+  remaining_qty: NotRequired[JsonDecimal]
+  """Quantity still to fill."""
+  held_for_ms: NotRequired[int]
+  """How long Maker Protection holds the order before matching it, in milliseconds."""
+  cl_ord_id: NotRequired[str]
+  """Client identifier of the order."""
+  ext_ord_id: NotRequired[str]
+  """Order identifier of an external partner."""
+  limit_price: NotRequired[JsonDecimal]
+  """Limit price."""
+  avg_price: NotRequired[JsonDecimal]
+  """Average fill price of the order."""
+  cum_cost: NotRequired[JsonDecimal]
+  """Value executed so far."""
+  post_only: NotRequired[bool]
+  """Whether the order is post-only."""
+  reduce_only: NotRequired[bool]
+  """Whether the order is reduce-only."""
+  liquidated: NotRequired[bool]
+  """Whether the engine liquidated the order."""
+  amended: NotRequired[bool]
+  """Whether the order has been amended."""
+  no_mpp: NotRequired[bool]
+  """Whether the order has market price protection."""
+  ord_ref_id: NotRequired[str]
+  """Identifier of the order that created this one."""
+  reason: NotRequired[str]
+  """Reason of the event."""
+  triggers: NotRequired[FuturesExecutionTriggers]
+  """Price trigger of the order, and its state."""
+  contingent: NotRequired[FuturesContingentOrder]
+  """Template of the closing orders created when this order fills."""
+
+
+class FuturesExecutionTradeEvent(TypedDict):
+  """A fill of an order."""
+
+  exec_type: Literal['trade']
+  """Kind of event: a fill."""
+  order_status: Literal['new', 'partially_filled', 'filled', 'canceled', 'expired']
+  """State of the order after the fill: `filled` once `remaining_qty` is zero."""
+  exec_id: str
+  """Identifier of the fill, a UUID."""
+  order_id: str
+  """Identifier of the order."""
+  symbol: str
+  """Symbol of the contract, e.g. `PF_XBTUSD`."""
+  side: Literal['buy', 'sell']
+  """Side of the order."""
+  last_qty: JsonDecimal
+  """Quantity of this fill."""
+  last_price: JsonDecimal
+  """Average price of this fill."""
+  order_qty: NotRequired[JsonDecimal]
+  """Quantity of the order."""
+  cum_qty: NotRequired[JsonDecimal]
+  """Quantity filled so far."""
+  remaining_qty: NotRequired[JsonDecimal]
+  """Quantity still to fill."""
+  liquidity_ind: Literal['m', 't']
+  """Maker (`m`) or taker (`t`)."""
+  order_type: Literal[
+    'limit',
+    'market',
+    'iceberg',
+    'stop-loss',
+    'stop-loss-limit',
+    'take-profit',
+    'take-profit-limit',
+    'trailing-stop',
+    'trailing-stop-limit',
+    'settle-position',
+    'rfq',
+  ]
+  """Type of the order. `rfq` marks a trade from an accepted offer on a request for quote."""
+  time_in_force: NotRequired[Literal['GTC', 'GTD', 'IOC', 'FOK']]
+  """How long the order remains in effect."""
+  timestamp: TimestampIso
+  """Time of the event."""
+  trade_id: NotRequired[int]
+  """Sequential identifier of the trade in its market, the same as on the public `trade` channel. Missing if the engine assigned none."""
+  fees: NotRequired[list[FuturesExecutionFee]]
+  """Fee of the fill, as one entry. Missing only if the engine sends no amount."""
+  cost: NotRequired[JsonDecimal]
+  """Value of this fill."""
+  ext_exec_id: NotRequired[str]
+  """Execution identifier of an external partner."""
+  cl_ord_id: NotRequired[str]
+  """Client identifier of the order."""
+  ext_ord_id: NotRequired[str]
+  """Order identifier of an external partner."""
+  limit_price: NotRequired[JsonDecimal]
+  """Limit price."""
+  avg_price: NotRequired[JsonDecimal]
+  """Average fill price of the order."""
+  cum_cost: NotRequired[JsonDecimal]
+  """Value executed so far."""
+  post_only: NotRequired[bool]
+  """Whether the order is post-only."""
+  reduce_only: NotRequired[bool]
+  """Whether the order is reduce-only."""
+  liquidated: NotRequired[bool]
+  """Whether the engine liquidated the order."""
+  amended: NotRequired[bool]
+  """Whether the order has been amended."""
+  no_mpp: NotRequired[bool]
+  """Whether the order has market price protection."""
+  ord_ref_id: NotRequired[str]
+  """Identifier of the order that created this one."""
+  reason: NotRequired[str]
+  """Reason of the event."""
+  triggers: NotRequired[FuturesExecutionTriggers]
+  """Price trigger of the order, and its state."""
+  contingent: NotRequired[FuturesContingentOrder]
+  """Template of the closing orders created when this order fills."""
 
 
 class FuturesMarginSchedule(TypedDict):
@@ -197,6 +933,210 @@ Only returned for perpetual markets when available."""
 Only returned for tradfi markets."""
   vwap24h: NotRequired[float]
   """Volume-weighted average traded price over the last 24 hours."""
+
+
+class GroupTrailingStopLimitOrder(TypedDict):
+  """A trailing stop-limit order in a group."""
+
+  order_type: Literal['trailing-stop-limit']
+  """The execution model of the order."""
+  side: Literal['buy', 'sell']
+  """Side of the order."""
+  order_qty: JsonDecimal
+  """Order quantity in terms of the base asset, the same for every order of the group."""
+  symbol: str
+  """Currency pair, such as `BTC/USD`, the same for every order of the group."""
+  triggers: GroupTrailingTriggers
+  limit_price: JsonDecimal
+  """Limit price, in the units of `limit_price_type`. By default an offset from the trigger price; `0` equals it."""
+  limit_price_type: NotRequired[Literal['static', 'pct', 'quote']]
+  """Units of `limit_price`: `static` (a price), `pct` (a percentage) or `quote` (an amount of the quote currency)."""
+  time_in_force: NotRequired[Literal['gtc', 'gtd']]
+  """How long the order remains in effect: `gtc` (Good Till Canceled) or `gtd` (Good Till Date, until `expire_time`)."""
+  expire_time: NotRequired[TimestampIso]
+  """When a `gtd` order expires, the same for every `gtd` order of the group."""
+  margin: NotRequired[bool]
+  """Funds the order on margin, at the maximum leverage of the pair. The same for every order of the group."""
+  reduce_only: NotRequired[bool]
+  """Reduces an existing margin position without opening an opposite one."""
+  fee_preference: NotRequired[Literal['base', 'quote']]
+  """Currency of the fee. By default, `quote` for a buy and `base` for a sell."""
+  deadline: NotRequired[TimestampIso]
+  """The engine will not match the order after this time, 500 milliseconds to 60 seconds from now (default 5 seconds)."""
+  sender_sub_id: NotRequired[str]
+  """Sub-account or trader identifier for Self Trade Prevention, for institutional accounts."""
+  cl_ord_id: NotRequired[str]
+  """Client order identifier, different for each order of the group: a UUID, with or without dashes, or free text up to 18 ASCII characters."""
+
+
+class GroupTrailingStopOrder(TypedDict):
+  """A trailing stop in a group: a market order once the price reverts far enough from its peak."""
+
+  order_type: Literal['trailing-stop']
+  """The execution model of the order."""
+  side: Literal['buy', 'sell']
+  """Side of the order."""
+  order_qty: JsonDecimal
+  """Order quantity in terms of the base asset, the same for every order of the group."""
+  symbol: str
+  """Currency pair, such as `BTC/USD`, the same for every order of the group."""
+  triggers: GroupTrailingTriggers
+  time_in_force: NotRequired[Literal['gtc', 'gtd']]
+  """How long the order remains in effect: `gtc` (Good Till Canceled) or `gtd` (Good Till Date, until `expire_time`)."""
+  expire_time: NotRequired[TimestampIso]
+  """When a `gtd` order expires, the same for every `gtd` order of the group."""
+  margin: NotRequired[bool]
+  """Funds the order on margin, at the maximum leverage of the pair. The same for every order of the group."""
+  reduce_only: NotRequired[bool]
+  """Reduces an existing margin position without opening an opposite one."""
+  fee_preference: NotRequired[Literal['base', 'quote']]
+  """Currency of the fee. By default, `quote` for a buy and `base` for a sell."""
+  deadline: NotRequired[TimestampIso]
+  """The engine will not match the order after this time, 500 milliseconds to 60 seconds from now (default 5 seconds)."""
+  sender_sub_id: NotRequired[str]
+  """Sub-account or trader identifier for Self Trade Prevention, for institutional accounts."""
+  cl_ord_id: NotRequired[str]
+  """Client order identifier, different for each order of the group: a UUID, with or without dashes, or free text up to 18 ASCII characters."""
+
+
+class GroupTriggeredLimitEntry(TypedDict):
+  """A stop-loss-limit or take-profit-limit order that opens a group."""
+
+  order_type: Literal['stop-loss-limit', 'take-profit-limit']
+  """The execution model of the order."""
+  side: Literal['buy', 'sell']
+  """Side of the order."""
+  order_qty: JsonDecimal
+  """Order quantity in terms of the base asset, the same for every order of the group."""
+  symbol: str
+  """Currency pair, such as `BTC/USD`, the same for every order of the group."""
+  triggers: GroupOrderTriggers
+  limit_price: JsonDecimal
+  """Limit price once triggered."""
+  time_in_force: NotRequired[Literal['gtc', 'gtd']]
+  """How long the order remains in effect: `gtc` (Good Till Canceled) or `gtd` (Good Till Date, until `expire_time`)."""
+  expire_time: NotRequired[TimestampIso]
+  """When a `gtd` order expires, the same for every `gtd` order of the group."""
+  margin: NotRequired[bool]
+  """Funds the order on margin, at the maximum leverage of the pair. The same for every order of the group."""
+  post_only: NotRequired[bool]
+  """Cancels the order if it would take liquidity on arrival."""
+  reduce_only: NotRequired[bool]
+  """Reduces an existing margin position without opening an opposite one."""
+  fee_preference: NotRequired[Literal['base', 'quote']]
+  """Currency of the fee. By default, `quote` for a buy and `base` for a sell."""
+  deadline: NotRequired[TimestampIso]
+  """The engine will not match the order after this time, 500 milliseconds to 60 seconds from now (default 5 seconds)."""
+  sender_sub_id: NotRequired[str]
+  """Sub-account or trader identifier for Self Trade Prevention, for institutional accounts."""
+  cl_ord_id: NotRequired[str]
+  """Client order identifier, different for each order of the group: a UUID, with or without dashes, or free text up to 18 ASCII characters."""
+
+
+class GroupTriggeredLimitOrder(TypedDict):
+  """A stop-loss-limit or take-profit-limit order that is an exit, or one of two alternatives, in a group."""
+
+  order_type: Literal['stop-loss-limit', 'take-profit-limit']
+  """The execution model of the order."""
+  side: Literal['buy', 'sell']
+  """Side of the order."""
+  order_qty: JsonDecimal
+  """Order quantity in terms of the base asset, the same for every order of the group."""
+  symbol: str
+  """Currency pair, such as `BTC/USD`, the same for every order of the group."""
+  triggers: GroupOrderTriggers
+  limit_price: JsonDecimal
+  """Limit price once triggered."""
+  time_in_force: NotRequired[Literal['gtc', 'gtd']]
+  """How long the order remains in effect: `gtc` (Good Till Canceled) or `gtd` (Good Till Date, until `expire_time`)."""
+  expire_time: NotRequired[TimestampIso]
+  """When a `gtd` order expires, the same for every `gtd` order of the group."""
+  margin: NotRequired[bool]
+  """Funds the order on margin, at the maximum leverage of the pair. The same for every order of the group."""
+  reduce_only: NotRequired[bool]
+  """Reduces an existing margin position without opening an opposite one."""
+  fee_preference: NotRequired[Literal['base', 'quote']]
+  """Currency of the fee. By default, `quote` for a buy and `base` for a sell."""
+  deadline: NotRequired[TimestampIso]
+  """The engine will not match the order after this time, 500 milliseconds to 60 seconds from now (default 5 seconds)."""
+  sender_sub_id: NotRequired[str]
+  """Sub-account or trader identifier for Self Trade Prevention, for institutional accounts."""
+  cl_ord_id: NotRequired[str]
+  """Client order identifier, different for each order of the group: a UUID, with or without dashes, or free text up to 18 ASCII characters."""
+
+
+class GroupTriggeredOrder(TypedDict):
+  """A stop-loss or take-profit order in a group: a market order once its trigger price is reached."""
+
+  order_type: Literal['stop-loss', 'take-profit']
+  """The execution model of the order."""
+  side: Literal['buy', 'sell']
+  """Side of the order."""
+  order_qty: JsonDecimal
+  """Order quantity in terms of the base asset, the same for every order of the group."""
+  symbol: str
+  """Currency pair, such as `BTC/USD`, the same for every order of the group."""
+  triggers: GroupOrderTriggers
+  time_in_force: NotRequired[Literal['gtc', 'gtd']]
+  """How long the order remains in effect: `gtc` (Good Till Canceled) or `gtd` (Good Till Date, until `expire_time`)."""
+  expire_time: NotRequired[TimestampIso]
+  """When a `gtd` order expires, the same for every `gtd` order of the group."""
+  margin: NotRequired[bool]
+  """Funds the order on margin, at the maximum leverage of the pair. The same for every order of the group."""
+  reduce_only: NotRequired[bool]
+  """Reduces an existing margin position without opening an opposite one."""
+  fee_preference: NotRequired[Literal['base', 'quote']]
+  """Currency of the fee. By default, `quote` for a buy and `base` for a sell."""
+  deadline: NotRequired[TimestampIso]
+  """The engine will not match the order after this time, 500 milliseconds to 60 seconds from now (default 5 seconds)."""
+  sender_sub_id: NotRequired[str]
+  """Sub-account or trader identifier for Self Trade Prevention, for institutional accounts."""
+  cl_ord_id: NotRequired[str]
+  """Client order identifier, different for each order of the group: a UUID, with or without dashes, or free text up to 18 ASCII characters."""
+
+
+class QuoteOffer(TypedDict):
+  """An offer you placed on a request of another account."""
+
+  type: Literal['offer']
+  """Kind of entry: an offer."""
+  offer_id: str
+  """Identifier of the offer, a UUID."""
+  rfq_id: str
+  """Identifier of the request, a UUID."""
+  status: Literal['open', 'expired', 'cancelled', 'filled_bid_side', 'filled_ask_side']
+  """State of the request for quote. A withdrawn offer is `cancelled`. A `filled_*` offer is not necessarily the accepted one."""
+  bid: NotRequired[JsonDecimal]
+  """Total price of your bid."""
+  ask: NotRequired[JsonDecimal]
+  """Total price of your ask."""
+  bid_legs: NotRequired[list[LegPrice]]
+  """Prices of your bid by leg, if it was priced so."""
+  ask_legs: NotRequired[list[LegPrice]]
+  """Prices of your ask by leg, if it was priced so."""
+
+
+class QuoteRequest(TypedDict):
+  """A request for quote you created, with its best offers."""
+
+  type: Literal['rfq']
+  """Kind of entry: a request for quote."""
+  rfq_id: str
+  """Identifier of the request, a UUID."""
+  legs: list[RequestLeg]
+  """Contracts to trade."""
+  expiry: TimestampIso
+  """Time the request expires."""
+  status: Literal['open', 'expired', 'cancelled', 'filled_bid_side', 'filled_ask_side']
+  """State of the request."""
+  best_bid: NotRequired[JsonDecimal]
+  """Total price of the best bid. Missing without bids."""
+  best_ask: NotRequired[JsonDecimal]
+  """Total price of the best ask. Missing without asks."""
+  best_bid_legs: NotRequired[list[LegPrice]]
+  """Prices of the best bid by leg, if it was priced so."""
+  best_ask_legs: NotRequired[list[LegPrice]]
+  """Prices of the best ask by leg, if it was priced so."""
 
 
 FuturesTicker = FuturesMarketTicker | FuturesIndexTicker

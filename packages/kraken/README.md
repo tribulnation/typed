@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <em>A typed, validated async client for Kraken Spot REST and WebSocket v2, plus public Futures REST and Charts.</em>
+  <em>A typed, validated async client for Kraken Spot REST and WebSocket v2, the unified WebSocket for derivatives, plus public Futures REST and Charts.</em>
 </p>
 
 <p align="center">
@@ -49,8 +49,8 @@ asyncio.run(main())
 
 ## Why Typed Kraken?
 
-- **🎯 Precise Types**: every `client.spot`, `client.streams`, `client.trading_ws`, `client.futures`, and `client.charts`
-  parameter and response is typed, down to `TypedDict`s and `Literal`s for Kraken's own
+- **🎯 Precise Types**: every `client.spot`, `client.streams`, `client.trading_ws`, `client.futures_streams`,
+  `client.futures_trading_ws`, `client.futures`, and `client.charts` parameter and response is typed, down to `TypedDict`s and `Literal`s for Kraken's own
   field names.
 - **✅ Runtime Validation**: REST and WebSocket v2 responses are validated against their
   schema before you see them, not just typed on paper.
@@ -68,6 +68,7 @@ pip install typed-kraken
 ## How To
 
 - [Fetch Futures Market Data](https://tribulnation.com/typed/kraken/how-to/fetch-futures-market-data)
+- [Trade Derivatives Over WebSocket](https://tribulnation.com/typed/kraken/how-to/trade-derivatives-over-websocket)
 
 - [Fetch Market Data](https://tribulnation.com/typed/kraken/how-to/fetch-market-data)
 - [Listen To Streams](https://tribulnation.com/typed/kraken/how-to/listen-to-streams)

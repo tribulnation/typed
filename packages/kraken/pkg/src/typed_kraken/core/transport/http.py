@@ -106,9 +106,8 @@ class HttpRpcClient(RpcClient):
     validator: validator[T] | None = None,
     validate: bool | None = None,
   ) -> T:
-    """Sign and send a POST request with a JSON body, for the two endpoints Kraken
-    rejects a form-urlencoded body on (`AddOrderBatch`, `CancelOrderBatch` -- see
-    `spec/status.md`). Signs the exact JSON bytes sent, same as `authed_request` does
+    """Sign and send a POST request with a JSON body, for the endpoints in
+    `core.endpoint.rpc.JSON_BODY_PATHS`. Signs the exact JSON bytes sent, same as `authed_request` does
     for its form body.
 
     Raises:

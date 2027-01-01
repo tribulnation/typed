@@ -48,6 +48,7 @@ class WsAddOrderIceberg(TypedDict):
   order_userref: NotRequired[int]
   """Optional non-unique numeric identifier associable with any number of orders by the client (e.g. a timestamp). Not enforced unique by Kraken, so it can also group orders by pair/side/strategy for querying or cancelling. Mutually exclusive with `cl_ord_id`."""
   conditional: NotRequired[WsConditionalCloseOrder]
+  """Deprecated: Kraken retires it on 1 February 2027. Use `trading_ws.add_group`. Template of the close order created on each fill of this order."""
   fee_preference: NotRequired[Literal['base', 'quote']]
   """Fee preference, base or quote currency. `quote` is the default for buy orders, `base` is the default for sell orders."""
   no_mpp: NotRequired[bool]
@@ -98,6 +99,7 @@ class WsAddOrderLimit(TypedDict):
   order_userref: NotRequired[int]
   """Optional non-unique numeric identifier associable with any number of orders by the client (e.g. a timestamp). Not enforced unique by Kraken, so it can also group orders by pair/side/strategy for querying or cancelling. Mutually exclusive with `cl_ord_id`."""
   conditional: NotRequired[WsConditionalCloseOrder]
+  """Deprecated: Kraken retires it on 1 February 2027. Use `trading_ws.add_group`. Template of the close order created on each fill of this order."""
   fee_preference: NotRequired[Literal['base', 'quote']]
   """Fee preference, base or quote currency. `quote` is the default for buy orders, `base` is the default for sell orders."""
   no_mpp: NotRequired[bool]
@@ -146,6 +148,7 @@ class WsAddOrderMarket(TypedDict):
   order_userref: NotRequired[int]
   """Optional non-unique numeric identifier associable with any number of orders by the client (e.g. a timestamp). Not enforced unique by Kraken, so it can also group orders by pair/side/strategy for querying or cancelling. Mutually exclusive with `cl_ord_id`."""
   conditional: NotRequired[WsConditionalCloseOrder]
+  """Deprecated: Kraken retires it on 1 February 2027. Use `trading_ws.add_group`. Template of the close order created on each fill of this order."""
   fee_preference: NotRequired[Literal['base', 'quote']]
   """Fee preference, base or quote currency. `quote` is the default for buy orders, `base` is the default for sell orders."""
   no_mpp: NotRequired[bool]
@@ -194,6 +197,7 @@ class WsAddOrderSettlePosition(TypedDict):
   order_userref: NotRequired[int]
   """Optional non-unique numeric identifier associable with any number of orders by the client (e.g. a timestamp). Not enforced unique by Kraken, so it can also group orders by pair/side/strategy for querying or cancelling. Mutually exclusive with `cl_ord_id`."""
   conditional: NotRequired[WsConditionalCloseOrder]
+  """Deprecated: Kraken retires it on 1 February 2027. Use `trading_ws.add_group`. Template of the close order created on each fill of this order."""
   fee_preference: NotRequired[Literal['base', 'quote']]
   """Fee preference, base or quote currency. `quote` is the default for buy orders, `base` is the default for sell orders."""
   no_mpp: NotRequired[bool]
@@ -240,6 +244,7 @@ class WsAddOrderStopLoss(TypedDict):
   order_userref: NotRequired[int]
   """Optional non-unique numeric identifier associable with any number of orders by the client (e.g. a timestamp). Not enforced unique by Kraken, so it can also group orders by pair/side/strategy for querying or cancelling. Mutually exclusive with `cl_ord_id`."""
   conditional: NotRequired[WsConditionalCloseOrder]
+  """Deprecated: Kraken retires it on 1 February 2027. Use `trading_ws.add_group`. Template of the close order created on each fill of this order."""
   fee_preference: NotRequired[Literal['base', 'quote']]
   """Fee preference, base or quote currency. `quote` is the default for buy orders, `base` is the default for sell orders."""
   no_mpp: NotRequired[bool]
@@ -287,6 +292,7 @@ class WsAddOrderStopLossLimit(TypedDict):
   order_userref: NotRequired[int]
   """Optional non-unique numeric identifier associable with any number of orders by the client (e.g. a timestamp). Not enforced unique by Kraken, so it can also group orders by pair/side/strategy for querying or cancelling. Mutually exclusive with `cl_ord_id`."""
   conditional: NotRequired[WsConditionalCloseOrder]
+  """Deprecated: Kraken retires it on 1 February 2027. Use `trading_ws.add_group`. Template of the close order created on each fill of this order."""
   fee_preference: NotRequired[Literal['base', 'quote']]
   """Fee preference, base or quote currency. `quote` is the default for buy orders, `base` is the default for sell orders."""
   no_mpp: NotRequired[bool]
@@ -336,6 +342,7 @@ class WsAddOrderTakeProfit(TypedDict):
   order_userref: NotRequired[int]
   """Optional non-unique numeric identifier associable with any number of orders by the client (e.g. a timestamp). Not enforced unique by Kraken, so it can also group orders by pair/side/strategy for querying or cancelling. Mutually exclusive with `cl_ord_id`."""
   conditional: NotRequired[WsConditionalCloseOrder]
+  """Deprecated: Kraken retires it on 1 February 2027. Use `trading_ws.add_group`. Template of the close order created on each fill of this order."""
   fee_preference: NotRequired[Literal['base', 'quote']]
   """Fee preference, base or quote currency. `quote` is the default for buy orders, `base` is the default for sell orders."""
   no_mpp: NotRequired[bool]
@@ -383,6 +390,7 @@ class WsAddOrderTakeProfitLimit(TypedDict):
   order_userref: NotRequired[int]
   """Optional non-unique numeric identifier associable with any number of orders by the client (e.g. a timestamp). Not enforced unique by Kraken, so it can also group orders by pair/side/strategy for querying or cancelling. Mutually exclusive with `cl_ord_id`."""
   conditional: NotRequired[WsConditionalCloseOrder]
+  """Deprecated: Kraken retires it on 1 February 2027. Use `trading_ws.add_group`. Template of the close order created on each fill of this order."""
   fee_preference: NotRequired[Literal['base', 'quote']]
   """Fee preference, base or quote currency. `quote` is the default for buy orders, `base` is the default for sell orders."""
   no_mpp: NotRequired[bool]
@@ -432,6 +440,7 @@ class WsAddOrderTrailingStop(TypedDict):
   order_userref: NotRequired[int]
   """Optional non-unique numeric identifier associable with any number of orders by the client (e.g. a timestamp). Not enforced unique by Kraken, so it can also group orders by pair/side/strategy for querying or cancelling. Mutually exclusive with `cl_ord_id`."""
   conditional: NotRequired[WsConditionalCloseOrder]
+  """Deprecated: Kraken retires it on 1 February 2027. Use `trading_ws.add_group`. Template of the close order created on each fill of this order."""
   fee_preference: NotRequired[Literal['base', 'quote']]
   """Fee preference, base or quote currency. `quote` is the default for buy orders, `base` is the default for sell orders."""
   no_mpp: NotRequired[bool]
@@ -479,6 +488,7 @@ class WsAddOrderTrailingStopLimit(TypedDict):
   order_userref: NotRequired[int]
   """Optional non-unique numeric identifier associable with any number of orders by the client (e.g. a timestamp). Not enforced unique by Kraken, so it can also group orders by pair/side/strategy for querying or cancelling. Mutually exclusive with `cl_ord_id`."""
   conditional: NotRequired[WsConditionalCloseOrder]
+  """Deprecated: Kraken retires it on 1 February 2027. Use `trading_ws.add_group`. Template of the close order created on each fill of this order."""
   fee_preference: NotRequired[Literal['base', 'quote']]
   """Fee preference, base or quote currency. `quote` is the default for buy orders, `base` is the default for sell orders."""
   no_mpp: NotRequired[bool]

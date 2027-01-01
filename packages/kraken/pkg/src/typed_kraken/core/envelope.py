@@ -48,6 +48,7 @@ AUTH_SUBSTRINGS = (
   'Invalid key',
   'Invalid signature',
   'Invalid nonce',
+  'Invalid session',
   'Permission denied',
   'Temporary lockout',
 )
